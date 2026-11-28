@@ -223,7 +223,17 @@ h2 { margin: 0 0 10px; font-size: clamp(1.35rem, 2vw, 1.75rem); line-height: 1.1
 .setting-row p { margin: 0; color: var(--text-dim); }
 .setting-row small { display: block; margin-top: 6px; color: var(--text-dim); font-size: .72rem; }
 .setting-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 9px; }
-.housekeeping-voice-player { width: min(310px, 100%); }
+.keep-voice-setting { align-items: flex-start; }
+.keep-voice-setting .setting-copy { flex: 1 1 260px; }
+.voice-route-panel { flex: 1 1 520px; display: grid; gap: 10px; max-width: 680px; }
+.voice-route-controls { display: grid; grid-template-columns: minmax(150px, .75fr) minmax(220px, 1.25fr); gap: 10px; }
+.voice-route-controls label { display: grid; gap: 5px; color: var(--text-dim); font-size: .72rem; }
+.voice-route-controls select { width: 100%; min-width: 0; padding: 10px 11px; border: 1px solid var(--border); border-radius: 11px; color: var(--text); background: rgba(5,9,12,.72); }
+.voice-route-controls select:focus { outline: 2px solid rgba(140,38,57,.35); outline-offset: 1px; border-color: rgba(199,98,105,.5); }
+.voice-route-model { margin: 0 !important; text-align: right; }
+.voice-route-actions { justify-content: flex-end; }
+.voice-route-message { min-height: 1em; margin: 0 !important; color: var(--crimson-light) !important; text-align: right; }
+.housekeeping-voice-player { width: min(440px, 100%); justify-self: end; }
 .setting-state { padding: 7px 11px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-dim); font-size: .8rem; white-space: nowrap; }
 .setting-state.local { color: #c3d2b5; border-color: rgba(127,146,112,.25); }
 
@@ -500,6 +510,11 @@ footer { display: flex; align-items: center; justify-content: center; gap: 16px;
   .connection-list { grid-template-columns: 1fr; }
   .setting-row { align-items: flex-start; flex-direction: column; }
   .setting-actions { width: 100%; justify-content: space-between; }
+  .voice-route-panel { width: 100%; }
+  .voice-route-controls { grid-template-columns: 1fr; }
+  .voice-route-model, .voice-route-message { text-align: left; }
+  .voice-route-actions { justify-content: flex-start; }
+  .housekeeping-voice-player { width: 100%; justify-self: stretch; }
   .cloudbrain-boundary { align-self: flex-start; }
   .cloudbrain-shell, .cloudbrain-rail, .cloudbrain-nav, .cloudbrain-stage, .cloudbrain-item { min-width: 0; max-width: 100%; }
   .cloudbrain-stage { padding: 22px 14px 28px; }

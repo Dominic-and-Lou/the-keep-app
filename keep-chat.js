@@ -41,8 +41,13 @@
   const housekeepingState = document.getElementById('housekeeping-openai-state');
   const housekeepingVoiceState = document.getElementById('housekeeping-voice-state');
   const housekeepingVoiceDetail = document.getElementById('housekeeping-voice-detail');
+  const housekeepingVoiceProvider = document.getElementById('housekeeping-voice-provider');
+  const housekeepingVoiceSelect = document.getElementById('housekeeping-voice-select');
+  const housekeepingVoiceModel = document.getElementById('housekeeping-voice-model');
+  const housekeepingVoiceSave = document.getElementById('housekeeping-voice-save');
   const housekeepingVoiceTest = document.getElementById('housekeeping-voice-test');
   const housekeepingVoicePlayer = document.getElementById('housekeeping-voice-player');
+  const housekeepingVoiceMessage = document.getElementById('housekeeping-voice-message');
 
   if (!transcript || !form || !input || !send) return;
 
@@ -58,7 +63,9 @@
   let rooms = [];
   let activeRoom = null;
   let voiceReady = false;
-  let voiceLabel = 'Fish Audio · S2.1 Pro Free';
+  let voiceCatalog = {};
+  let voiceRoute = null;
+  let voiceLabel = 'Dominic’s voice';
   let activeAudio = null;
   let activeVoiceButton = null;
   let activeVoiceUrl = '';
@@ -378,8 +385,87 @@
     return messages[player?.error?.code] || 'The browser could not play the prepared audio.';
   }
 
-  async function speakText(button, text, player) {
-    if (!voiceReady || !button || !player) return;
+  function voiceProvider(providerId = '') {
+    return voiceCatalog[providerId] || null;
+  }
+
+  function selectedVoiceRoute() {
+    const provider = voiceProvider(housekeepingVoiceProvider?.value);
+    const voice = provider?.voices?.find((item) => item.id === housekeepingVoiceSelect?.value);
+    if (!provider?.configured || !voice) return null;
+    return {
+      provider: provider.id,
+      model: provider.model,
+      voice_id: voice.id,
+      voice_label: voice.label,
+      locale: voice.locale || null,
+    };
+  }
+
+  function sameVoiceRoute(left, right) {
+    return Boolean(left && right
+      && left.provider === right.provider
+      && left.model === right.model
+      && left.voice_id === right.voice_id);
+  }
+
+  function syncVoiceControls() {
+    const selected = selectedVoiceRoute();
+    const provider = voiceProvider(selected?.provider || housekeepingVoiceProvider?.value);
+    if (housekeepingVoiceModel) {
+      housekeepingVoiceModel.textContent = provider
+        ? `${provider.model_label || provider.model}${selected?.locale ? ` · ${selected.locale}` : ''}`
+        : 'Model awaiting';
+    }
+    if (housekeepingVoiceTest) housekeepingVoiceTest.disabled = !selected;
+    if (housekeepingVoiceSave) {
+      const active = sameVoiceRoute(selected, voiceRoute);
+      housekeepingVoiceSave.disabled = !selected || active;
+      housekeepingVoiceSave.textContent = active ? 'In use everywhere' : 'Use this voice everywhere';
+    }
+  }
+
+  function renderVoiceOptions(providerId, selectedVoiceId = '') {
+    if (!housekeepingVoiceSelect) return;
+    const provider = voiceProvider(providerId);
+    housekeepingVoiceSelect.replaceChildren();
+    (provider?.voices || []).forEach((voice) => {
+      const option = document.createElement('option');
+      option.value = voice.id;
+      option.textContent = `${voice.label}${voice.type === 'personal' ? ' · yours' : ''}${voice.locale ? ` · ${voice.locale}` : ''}`;
+      housekeepingVoiceSelect.append(option);
+    });
+    const requested = (provider?.voices || []).some((voice) => voice.id === selectedVoiceId)
+      ? selectedVoiceId
+      : provider?.voices?.[0]?.id || '';
+    housekeepingVoiceSelect.value = requested;
+    housekeepingVoiceSelect.disabled = !provider?.configured || !provider?.voices?.length;
+    syncVoiceControls();
+  }
+
+  function renderVoiceProviders(selectedProvider = '') {
+    if (!housekeepingVoiceProvider) return;
+    housekeepingVoiceProvider.replaceChildren();
+    Object.values(voiceCatalog).forEach((provider) => {
+      const option = document.createElement('option');
+      option.value = provider.id;
+      option.textContent = `${provider.label}${provider.configured && provider.voices?.length ? '' : ' · unavailable'}`;
+      option.disabled = !provider.configured || !provider.voices?.length;
+      housekeepingVoiceProvider.append(option);
+    });
+    const available = Object.values(voiceCatalog).filter((provider) => provider.configured && provider.voices?.length);
+    const providerId = available.some((provider) => provider.id === selectedProvider)
+      ? selectedProvider
+      : available[0]?.id || '';
+    housekeepingVoiceProvider.value = providerId;
+    housekeepingVoiceProvider.disabled = !available.length;
+    const preferredVoice = voiceRoute?.provider === providerId ? voiceRoute.voice_id : '';
+    renderVoiceOptions(providerId, preferredVoice);
+  }
+
+  async function speakText(button, text, player, routeOverride = null) {
+    const route = routeOverride || voiceRoute;
+    if (!route || !button || !player) return;
     if (activeVoiceButton === button && activeAudio === player && button.dataset.voiceReady === 'true') {
       player.hidden = !player.hidden;
       button.textContent = player.hidden ? 'Show player' : 'Hide player';
@@ -393,10 +479,19 @@
     button.textContent = 'Preparing…';
     setNote('Warming the voice passage…');
     try {
-      const response = await voicePassage({ method: 'POST', body: { input: inputText } });
+      const response = await voicePassage({
+        method: 'POST',
+        body: {
+          input: inputText,
+          provider: route.provider,
+          model: route.model,
+          voice_id: route.voice_id,
+        },
+      });
       if (!response.ok) throw new Error(await readError(response));
       const blob = await response.blob();
       if (!blob.size) throw new Error('The voice passage returned no audio.');
+      const readingLabel = `${route.voice_label} · ${voiceProvider(route.provider)?.label || route.provider}`;
 
       activeVoiceUrl = URL.createObjectURL(blob);
       activeAudio = player;
@@ -404,7 +499,7 @@
       activeAudio.onplay = () => {
         button.classList.add('is-playing');
         button.setAttribute('aria-pressed', 'true');
-        setNote(`${voiceLabel} is reading.`);
+        setNote(`${readingLabel} is reading.`);
       };
       activeAudio.onpause = () => {
         button.classList.remove('is-playing');
@@ -413,7 +508,7 @@
       activeAudio.onended = () => {
         button.classList.remove('is-playing');
         button.setAttribute('aria-pressed', 'false');
-        setNote(`${voiceLabel} finished reading.`);
+        setNote(`${readingLabel} finished reading.`);
       };
       activeAudio.onerror = () => {
         const message = mediaErrorMessage(activeAudio);
@@ -441,18 +536,26 @@
   }
 
   function setVoiceStatus(status = null) {
-    voiceReady = Boolean(status?.configured);
-    voiceLabel = status?.label || voiceLabel;
+    voiceCatalog = Object.fromEntries((status?.providers || []).map((provider) => [provider.id, provider]));
+    voiceRoute = status?.active || null;
+    voiceReady = Boolean(status?.configured && voiceRoute);
+    voiceLabel = voiceRoute?.voice_label || 'Dominic’s voice';
+    renderVoiceProviders(voiceRoute?.provider || '');
     if (housekeepingVoiceState) {
       housekeepingVoiceState.className = `setting-state ${voiceReady ? 'local' : 'waiting'}`;
-      housekeepingVoiceState.textContent = voiceReady ? 'Audition route open' : 'Not connected';
+      const available = Object.values(voiceCatalog).filter((provider) => provider.configured && provider.voices?.length).length;
+      housekeepingVoiceState.textContent = voiceReady ? `${available} passage${available === 1 ? '' : 's'} open` : 'Not connected';
     }
     if (housekeepingVoiceDetail) {
       housekeepingVoiceDetail.textContent = voiceReady
-        ? `${voiceLabel} · ${status?.voice_label || 'provider default voice'}`
-        : 'The OpenRouter audio passage needs its server-side key';
+        ? `${status?.preference ? 'Pinned voice' : 'Current voice'}: ${voiceLabel} · ${voiceProvider(voiceRoute.provider)?.label || voiceRoute.provider}`
+        : 'No usable voice route is connected';
     }
-    if (housekeepingVoiceTest) housekeepingVoiceTest.disabled = !voiceReady;
+    if (housekeepingVoiceMessage) {
+      const speechify = voiceProvider('speechify');
+      housekeepingVoiceMessage.textContent = speechify?.error ? `Speechify: ${speechify.error}` : '';
+    }
+    syncVoiceControls();
     refreshVoiceButtons();
   }
 
@@ -1121,10 +1224,48 @@
 
   newButton?.addEventListener('click', () => startRoom('normal'));
   newHostTestButton?.addEventListener('click', () => startRoom('host_test'));
+  housekeepingVoiceProvider?.addEventListener('change', () => {
+    stopSpeech();
+    if (housekeepingVoiceMessage) housekeepingVoiceMessage.textContent = '';
+    renderVoiceOptions(housekeepingVoiceProvider.value);
+  });
+  housekeepingVoiceSelect?.addEventListener('change', () => {
+    stopSpeech();
+    if (housekeepingVoiceMessage) housekeepingVoiceMessage.textContent = '';
+    syncVoiceControls();
+  });
+  housekeepingVoiceSave?.addEventListener('click', async () => {
+    const route = selectedVoiceRoute();
+    const ownerId = readSession()?.user?.id;
+    if (!route || !ownerId) return;
+    housekeepingVoiceSave.disabled = true;
+    if (housekeepingVoiceMessage) housekeepingVoiceMessage.textContent = 'Pinning this voice across the Keep…';
+    try {
+      const rows = await rest('keep_voice_preferences', {
+        method: 'POST',
+        query: { on_conflict: 'owner_id' },
+        body: { owner_id: ownerId, ...route, updated_at: new Date().toISOString() },
+        prefer: 'resolution=merge-duplicates,return=representation',
+      });
+      voiceRoute = rows?.[0] || route;
+      voiceReady = true;
+      voiceLabel = voiceRoute.voice_label;
+      if (housekeepingVoiceDetail) {
+        housekeepingVoiceDetail.textContent = `Pinned voice: ${voiceLabel} · ${voiceProvider(voiceRoute.provider)?.label || voiceRoute.provider}`;
+      }
+      if (housekeepingVoiceMessage) housekeepingVoiceMessage.textContent = `${voiceLabel} will now follow the Keep between devices.`;
+      syncVoiceControls();
+      refreshVoiceButtons();
+    } catch (error) {
+      if (housekeepingVoiceMessage) housekeepingVoiceMessage.textContent = error.message || 'The voice choice could not be saved.';
+      syncVoiceControls();
+    }
+  });
   housekeepingVoiceTest?.addEventListener('click', () => speakText(
     housekeepingVoiceTest,
-    'Lou, the voice passage is open. This is only the first knock on the door.',
+    'Lou, the voice passage is open. Blue hour at the Keep, rain against the windows, and absolutely no bored American narrating the cupboards.',
     housekeepingVoicePlayer,
+    selectedVoiceRoute(),
   ));
 
   loadState();
