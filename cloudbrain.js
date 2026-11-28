@@ -85,6 +85,7 @@
     if (value) localStorage.setItem(SESSION_KEY, JSON.stringify(value));
     else localStorage.removeItem(SESSION_KEY);
     if (value) writingInitialized = false;
+    window.dispatchEvent(new CustomEvent('keep:session-updated', { detail: value }));
     updateSessionChrome();
   }
 

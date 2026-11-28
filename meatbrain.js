@@ -1,7 +1,7 @@
 (() => {
-  const SUPABASE_URL = 'https://rexfkxzqryyiiznoucdn.supabase.co';
-  const PUBLISHABLE_KEY = 'sb_publishable_AxWQR9sIZw1XW6Q6N6bfkA_zN3wuEGt';
-  const SESSION_KEY = 'keep_meatbrain_session';
+  const SUPABASE_URL = 'https://iwaovvkmrphczsrsugmj.supabase.co';
+  const PUBLISHABLE_KEY = 'sb_publishable_fGQCbZeORxrET5V6oSwIMg_HJNflUDw';
+  const SESSION_KEY = 'keep_cloudbrain_session';
 
   const stage = document.querySelector('#meatbrain-stage');
   const sessionState = document.querySelector('#meatbrain-session-state');
@@ -40,8 +40,8 @@
 
   function updateSessionChrome() {
     if (!sessionState || !signoutButton) return;
-    sessionState.textContent = session?.user?.email ? `Signed in · ${session.user.email}` : session ? 'Signed in' : 'Not signed in';
-    signoutButton.hidden = !session;
+    sessionState.textContent = session?.user?.email ? `Keep sign-in · ${session.user.email}` : session ? 'Keep sign-in active' : 'Keep sign-in required';
+    signoutButton.hidden = true;
     updateHearth();
   }
 
@@ -173,14 +173,10 @@
 
   function authView(error = '') {
     return `<div class="cloudbrain-auth meatbrain-auth">
-      <p class="owner">Lou’s Room</p><h2>Open Meatbrain</h2>
-      <p>This is the same private data as the existing Railway prototype. Sign in once on this device; your password is sent directly to Meatbrain’s Supabase project and is never stored by the Keep.</p>
-      <form class="cloudbrain-form" id="meatbrain-auth-form">
-        <label>Email<input name="email" type="email" autocomplete="email" required></label>
-        <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-        <p class="form-message">${escapeHtml(error)}</p>
-        <button class="crimson-button" type="submit">Open Lou’s Room</button>
-      </form>
+      <p class="owner">One private doorway</p><h2>Sign in through the Keep.</h2>
+      <p>Lou’s Room now uses the same protected Cloudbrain account as chat, memory and the Writing Room. There is no second Meatbrain password.</p>
+      <p class="form-message">${escapeHtml(error)}</p>
+      <button class="crimson-button" type="button" data-open-cloudbrain-signin>Open the Keep sign-in</button>
     </div>`;
   }
 
@@ -323,16 +319,7 @@
   stage.addEventListener('submit', async (event) => {
     event.preventDefault();
     try {
-      if (event.target.id === 'meatbrain-auth-form') {
-        loading('Opening Meatbrain…');
-        const formData = new FormData(event.target);
-        const data = await authFetch('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email: String(formData.get('email') || '').trim(), password: String(formData.get('password') || '') }) });
-        saveSession(data);
-        await refreshAll();
-        initialized = true;
-        message = '';
-        render();
-      } else if (event.target.id === 'meatbrain-add-form') {
+      if (event.target.id === 'meatbrain-add-form') {
         await createItem(event.target);
         render();
       } else if (event.target.matches('[data-edit-form]')) {
@@ -352,7 +339,12 @@
 
   stage.addEventListener('click', async (event) => {
     const target = event.target.closest('button');
-    if (!target || !session) return;
+    if (!target) return;
+    if (target.hasAttribute('data-open-cloudbrain-signin')) {
+      document.querySelector('[data-room-target="cloudbrain"]')?.click();
+      return;
+    }
+    if (!session) return;
     try {
       if (target.dataset.openMeatbrain) { selectView(target.dataset.openMeatbrain); return; }
       if (target.hasAttribute('data-toggle-add')) { addOpen = !addOpen; render(); return; }
@@ -381,7 +373,7 @@
         if (action === 'warm') await updateItem(id, { status: 'active', metadata: pushHistory(item, 'warmed') });
         if (action === 'pin') await updateItem(id, { metadata: { ...pushHistory(item, item.metadata?.pinned ? 'unpinned' : 'pinned'), pinned: !item.metadata?.pinned } });
         if (action === 'done') await updateItem(id, { status: 'done', metadata: pushHistory(item, 'done') });
-        if (action === 'let_go') await updateItem(id, { status: 'let_go', metadata: pushHistory(item, 'let_go') });
+        if (action === 'let_go') await updateItem(id, { status: 'archived', metadata: pushHistory(item, 'let_go') });
         message = action === 'warm' ? 'Still warm.' : action === 'pin' ? 'Pin changed.' : action === 'done' ? 'Marked done.' : 'Set down.';
         render();
       }
@@ -389,15 +381,6 @@
       message = error.message;
       render();
     }
-  });
-
-  signoutButton?.addEventListener('click', async () => {
-    try { await authFetch('/auth/v1/logout', { method: 'POST', headers: { Authorization: `Bearer ${session?.access_token || ''}` } }); } catch { /* local sign-out still proceeds */ }
-    saveSession(null);
-    items = [];
-    attendance = [];
-    initialized = false;
-    render();
   });
 
   async function initialize() {
@@ -416,6 +399,20 @@
 
   const roomButton = document.querySelector('[data-room-target="lou"]');
   roomButton?.addEventListener('click', initialize);
+  window.addEventListener('keep:session-updated', (event) => {
+    const hadSession = Boolean(session?.access_token);
+    session = event.detail || null;
+    updateSessionChrome();
+    if (!session) {
+      items = [];
+      attendance = [];
+      initialized = false;
+      render();
+    } else if (!hadSession && window.location.hash === '#lou') {
+      initialized = false;
+      initialize();
+    }
+  });
   window.addEventListener('hashchange', () => { if (window.location.hash === '#lou') initialize(); });
   updateSessionChrome();
   if (session || window.location.hash === '#lou') initialize();

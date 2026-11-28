@@ -3,7 +3,7 @@
  * Caches the shell for offline access, always fetches chat live
  */
 
-const CACHE_NAME = 'the-keep-v27';
+const CACHE_NAME = 'the-keep-v28';
 const SCOPE_URL = new URL(self.registration.scope);
 const scopedUrl = (path) => new URL(path, SCOPE_URL).href;
 const INDEX_URL = scopedUrl('./');
