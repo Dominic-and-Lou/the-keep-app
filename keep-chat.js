@@ -1,0 +1,671 @@
+(() => {
+  const STORAGE_KEY = 'the-keep-chat-v1';
+  const CLOUDBRAIN_SESSION_KEY = 'keep_cloudbrain_session';
+  const SUPABASE_URL = 'https://iwaovvkmrphczsrsugmj.supabase.co';
+  const PUBLISHABLE_KEY = 'sb_publishable_fGQCbZeORxrET5V6oSwIMg_HJNflUDw';
+  const transcript = document.getElementById('keep-chat-transcript');
+  const empty = document.getElementById('keep-chat-empty');
+  const emptyTemplate = empty?.cloneNode(true);
+  const form = document.getElementById('keep-chat-form');
+  const input = document.getElementById('keep-chat-message');
+  const send = document.getElementById('keep-chat-send');
+  const newButton = document.getElementById('keep-chat-new');
+  const newHostTestButton = document.getElementById('keep-chat-new-host-test');
+  const roomList = document.getElementById('keep-room-list');
+  const roomTitle = document.getElementById('chat-title');
+  const roomKind = document.getElementById('keep-room-kind');
+  const note = document.getElementById('keep-chat-note');
+  const statusDot = document.getElementById('keep-chat-status-dot');
+  const statusCopy = document.getElementById('keep-chat-status-copy');
+  const modelCopy = document.getElementById('keep-chat-model');
+  const hearthDot = document.getElementById('hearth-openai-status');
+  const hearthLabel = document.getElementById('hearth-openai-label');
+  const housekeepingState = document.getElementById('housekeeping-openai-state');
+
+  if (!transcript || !form || !input || !send) return;
+
+  let state = freshState();
+  let connected = false;
+  let sending = false;
+  let currentModel = '';
+  let persistenceReady = Promise.resolve(false);
+  let rooms = [];
+  let activeRoom = null;
+
+  function freshState() {
+    return {
+      messages: [], previousResponseId: '', conversationId: '', runtime: null,
+      orientation: null, persistent: false,
+    };
+  }
+
+  const isUuid = (value = '') => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+
+  function readSession() {
+    try { return JSON.parse(localStorage.getItem(CLOUDBRAIN_SESSION_KEY) || 'null'); }
+    catch { return null; }
+  }
+
+  function saveSession(session) {
+    if (session) localStorage.setItem(CLOUDBRAIN_SESSION_KEY, JSON.stringify(session));
+    else localStorage.removeItem(CLOUDBRAIN_SESSION_KEY);
+    window.dispatchEvent(new CustomEvent('keep:session-updated', { detail: session }));
+  }
+
+  async function refreshSession() {
+    const session = readSession();
+    if (!session?.refresh_token) return false;
+    const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers: { apikey: PUBLISHABLE_KEY, 'content-type': 'application/json' },
+      body: JSON.stringify({ refresh_token: session.refresh_token }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.access_token) {
+      saveSession(null);
+      return false;
+    }
+    saveSession(data);
+    return true;
+  }
+
+  async function rest(table, options = {}, retry = true) {
+    const session = readSession();
+    if (!session?.access_token) throw new Error('Sign into Cloudbrain to open your durable Keep rooms.');
+    const url = new URL(`${SUPABASE_URL}/rest/v1/${table}`);
+    Object.entries(options.query || {}).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') url.searchParams.set(key, value);
+    });
+    const response = await fetch(url, {
+      method: options.method || 'GET',
+      headers: {
+        apikey: PUBLISHABLE_KEY,
+        Authorization: `Bearer ${session.access_token}`,
+        'content-type': 'application/json',
+        ...(options.prefer ? { Prefer: options.prefer } : {}),
+      },
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+    if (response.status === 401 && retry && await refreshSession()) return rest(table, options, false);
+    const raw = await response.text();
+    let data = null;
+    if (raw) {
+      try { data = JSON.parse(raw); } catch { data = raw; }
+    }
+    if (!response.ok) throw new Error(data?.message || data?.error || `The durable room request failed (${response.status}).`);
+    return data;
+  }
+
+  function normalizeMessages() {
+    let openTurn = '';
+    state.messages = state.messages
+      .filter((item) => ['lou', 'dominic'].includes(item?.role) && typeof item?.text === 'string')
+      .slice(-500)
+      .map((item) => {
+        if (item.role === 'lou') openTurn = item.turnId || crypto.randomUUID();
+        const turnId = item.turnId || openTurn || crypto.randomUUID();
+        if (item.role === 'dominic') openTurn = '';
+        return {
+          id: isUuid(item.id) ? item.id : crypto.randomUUID(),
+          turnId,
+          role: item.role,
+          text: item.text,
+          createdAt: item.createdAt || new Date().toISOString(),
+          providerResponseId: item.providerResponseId || '',
+        };
+      });
+  }
+
+  function loadState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (saved && Array.isArray(saved.messages)) {
+        state.messages = saved.messages;
+        state.previousResponseId = typeof saved.previousResponseId === 'string' ? saved.previousResponseId : '';
+        state.conversationId = typeof saved.conversationId === 'string' ? saved.conversationId : '';
+        state.runtime = saved.runtime && typeof saved.runtime === 'object' ? saved.runtime : null;
+        state.orientation = saved.orientation && typeof saved.orientation === 'object' ? saved.orientation : null;
+        state.persistent = Boolean(saved.persistent && isUuid(saved.conversationId));
+      }
+    } catch { /* begin with an empty local conversation */ }
+    normalizeMessages();
+  }
+
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  function setConnected(isConnected, model = '') {
+    connected = isConnected;
+    currentModel = model || currentModel;
+    statusDot.className = `status ${isConnected ? 'local' : 'waiting'}`;
+    statusCopy.textContent = isConnected ? 'The portable passage is open' : 'The portable passage needs its key';
+    updateRuntimeChrome();
+    input.disabled = !isConnected;
+    send.disabled = !isConnected;
+
+    if (hearthDot) hearthDot.className = `status ${isConnected ? 'local' : 'waiting'}`;
+    if (hearthLabel) hearthLabel.textContent = isConnected ? 'Portable passage open' : 'Key needed';
+    if (housekeepingState) {
+      housekeepingState.className = `setting-state ${isConnected ? 'local' : 'waiting'}`;
+      housekeepingState.textContent = isConnected ? 'Conversation connected' : 'Not connected';
+    }
+  }
+
+  function formatRoomDate(value) {
+    if (!value) return 'No turns yet';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return 'Saved room';
+    return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  }
+
+  function applyRoomChrome(room) {
+    activeRoom = room;
+    if (roomTitle) roomTitle.textContent = room?.title || 'New room';
+    if (roomKind) {
+      roomKind.textContent = room?.room_kind === 'host_test' ? 'Host test' : 'Ordinary room';
+      roomKind.classList.toggle('host-test', room?.room_kind === 'host_test');
+    }
+  }
+
+  function renderRoomList() {
+    if (!roomList) return;
+    roomList.replaceChildren();
+    if (!rooms.length) {
+      const copy = document.createElement('p');
+      copy.className = 'keep-room-loading';
+      copy.textContent = 'No rooms yet.';
+      roomList.append(copy);
+      return;
+    }
+    rooms.forEach((room) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `keep-room-entry${room.room_kind === 'host_test' ? ' host-test' : ''}`;
+      button.dataset.roomId = room.id;
+      if (room.id === state.conversationId) button.setAttribute('aria-current', 'page');
+      const title = document.createElement('strong');
+      title.textContent = room.title || 'Untitled room';
+      const meta = document.createElement('small');
+      meta.textContent = `${room.provider || 'provider awaiting'} · ${formatRoomDate(room.last_message_at || room.updated_at)}`;
+      button.append(title, meta);
+      button.addEventListener('click', () => switchRoom(room.id));
+      roomList.append(button);
+    });
+  }
+
+  async function refreshRooms() {
+    rooms = await rest('keep_rooms', {
+      query: {
+        select: 'id,title,room_kind,status,provider,model,runtime_instruction_id,runtime_instruction_version,core_document_versions,last_oriented_at,last_message_at,created_at,updated_at',
+        status: 'eq.active',
+        order: 'last_message_at.desc.nullslast,updated_at.desc',
+      },
+    }) || [];
+    renderRoomList();
+    return rooms;
+  }
+
+  function updateRuntimeChrome() {
+    const version = state.runtime?.version;
+    const oriented = Array.isArray(state.orientation?.documents) && state.orientation.documents.length > 0;
+    const durable = state.persistent ? 'durable room' : 'local room';
+    modelCopy.textContent = currentModel
+      ? `${currentModel} · ${durable} · ${version ? `runtime v${version}` : 'runtime awaiting'} · ${oriented ? 'oriented' : 'orientation awaiting'}`
+      : '';
+    if (version && oriented) {
+      const versions = state.orientation.documents.map((document) => `${document.key} v${document.version}`).join(' · ');
+      setNote(`${state.persistent ? 'Saved room' : 'Local room'} · Runtime v${version} · ${versions} · Cloudbrain ${state.orientation.asOf}.`);
+    } else if (version) {
+      setNote(`${state.persistent ? 'Saved room' : 'Local room'} · Dominic Runtime Instructions v${version} · orientation awaiting.`);
+    }
+  }
+
+  function readCloudbrainToken() {
+    return readSession()?.access_token || '';
+  }
+
+  async function passage(options = {}, retry = true) {
+    const session = readSession();
+    if (!session?.access_token) throw new Error('Sign into Cloudbrain to open the portable Keep passage.');
+    const response = await fetch(`${SUPABASE_URL}/functions/v1/keep-chat`, {
+      method: options.method || 'GET',
+      headers: {
+        apikey: PUBLISHABLE_KEY,
+        Authorization: `Bearer ${session.access_token}`,
+        ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      cache: 'no-store',
+    });
+    if (response.status === 401 && retry && await refreshSession()) return passage(options, false);
+    return response;
+  }
+
+  function createMessage(role, text = '', streaming = false) {
+    transcript.querySelector('.keep-chat-empty')?.remove();
+    const article = document.createElement('article');
+    article.className = `keep-chat-message ${role}${streaming ? ' is-streaming' : ''}`;
+
+    const speaker = document.createElement('span');
+    speaker.className = 'keep-chat-speaker';
+    speaker.setAttribute('aria-hidden', 'true');
+    speaker.textContent = role === 'lou' ? '◌' : '⌁';
+
+    const body = document.createElement('div');
+    body.className = 'keep-chat-message-body';
+    const name = document.createElement('strong');
+    name.textContent = role === 'lou' ? 'Lou' : 'Dominic';
+    const copy = document.createElement('p');
+    copy.textContent = text;
+    body.append(name, copy);
+    article.append(speaker, body);
+    transcript.append(article);
+    transcript.scrollTop = transcript.scrollHeight;
+    return { article, copy };
+  }
+
+  function render() {
+    transcript.replaceChildren();
+    if (!state.messages.length) {
+      if (emptyTemplate) transcript.append(emptyTemplate.cloneNode(true));
+      return;
+    }
+    state.messages.forEach((message) => createMessage(message.role, message.text));
+  }
+
+  function setBusy(value) {
+    sending = value;
+    input.disabled = value || !connected;
+    send.disabled = value || !connected;
+    send.textContent = value ? 'Listening…' : 'Send';
+  }
+
+  function setNote(message, isError = false) {
+    note.textContent = message;
+    note.classList.toggle('error', isError);
+  }
+
+  async function readError(response) {
+    const raw = await response.text();
+    try { return JSON.parse(raw)?.error || raw; } catch { return raw || `Request failed (${response.status})`; }
+  }
+
+  function coreVersions() {
+    return Object.fromEntries((state.orientation?.documents || []).map((document) => [document.key, document.version]));
+  }
+
+  function roomFields() {
+    return {
+      provider: 'openai',
+      model: currentModel || 'gpt-5.6-sol',
+      runtime_instruction_id: state.runtime?.id || null,
+      runtime_instruction_version: state.runtime?.version || null,
+      core_document_versions: coreVersions(),
+      last_oriented_at: state.orientation?.orientedAt || null,
+      last_message_at: state.messages.at(-1)?.createdAt || null,
+    };
+  }
+
+  function messageRow(message, index) {
+    const isLastAssistant = message.role === 'dominic' && index === state.messages.length - 1;
+    return {
+      id: message.id,
+      room_id: state.conversationId,
+      turn_id: message.turnId,
+      role: message.role === 'lou' ? 'user' : 'assistant',
+      speaker: message.role,
+      content: message.text,
+      status: 'complete',
+      provider: message.role === 'dominic' ? 'openai' : null,
+      model: message.role === 'dominic' ? (currentModel || 'gpt-5.6-sol') : null,
+      provider_response_id: message.providerResponseId || (isLastAssistant ? state.previousResponseId || null : null),
+      provenance: state.persistent
+        ? { surface: 'keep', passage: 'supabase-edge' }
+        : { surface: 'keep', imported: true },
+      created_at: message.createdAt,
+    };
+  }
+
+  async function upsertMessages(messages) {
+    if (!messages.length) return;
+    const rows = messages.map((message) => messageRow(message, state.messages.indexOf(message)));
+    await rest('keep_messages', {
+      method: 'POST', query: { on_conflict: 'id' }, body: rows,
+      prefer: 'resolution=merge-duplicates,return=minimal',
+    });
+  }
+
+  async function saveRoomState() {
+    await rest('keep_room_state', {
+      method: 'POST', query: { on_conflict: 'room_id' },
+      body: {
+        room_id: state.conversationId,
+        previous_provider_response_id: state.previousResponseId || null,
+        working_state: {
+          runtime_version: state.runtime?.version || null,
+          oriented_at: state.orientation?.orientedAt || null,
+        },
+        provider_state: { provider: 'openai', model: currentModel || 'gpt-5.6-sol' },
+      },
+      prefer: 'resolution=merge-duplicates,return=minimal',
+    });
+  }
+
+  async function patchRoom() {
+    await rest('keep_rooms', {
+      method: 'PATCH', query: { id: `eq.${state.conversationId}` }, body: roomFields(),
+      prefer: 'return=minimal',
+    });
+  }
+
+  async function fetchRoom(id) {
+    const rows = await rest('keep_rooms', { query: { select: '*', id: `eq.${id}`, limit: '1' } });
+    return rows?.[0] || null;
+  }
+
+  async function fetchRecentRoom() {
+    const rows = await rest('keep_rooms', {
+      query: { select: '*', status: 'eq.active', order: 'last_message_at.desc.nullslast,updated_at.desc', limit: '1' },
+    });
+    return rows?.[0] || null;
+  }
+
+  async function fetchRoomMessages(roomId) {
+    return rest('keep_messages', {
+      query: { select: '*', room_id: `eq.${roomId}`, order: 'ordinal.asc' },
+    });
+  }
+
+  async function fetchRoomState(roomId) {
+    const rows = await rest('keep_room_state', {
+      query: { select: '*', room_id: `eq.${roomId}`, limit: '1' },
+    });
+    return rows?.[0] || null;
+  }
+
+  function adoptRemoteMessages(rows) {
+    state.messages = (rows || []).map((row) => ({
+      id: row.id,
+      turnId: row.turn_id,
+      role: row.speaker === 'lou' ? 'lou' : 'dominic',
+      text: row.content,
+      createdAt: row.created_at,
+      providerResponseId: row.provider_response_id || '',
+    }));
+  }
+
+  async function createRoom(title = null, roomKindValue = 'normal') {
+    const legacyId = state.conversationId && !isUuid(state.conversationId) ? state.conversationId : '';
+    const hadLocalTranscript = state.messages.length > 0;
+    const rows = await rest('keep_rooms', {
+      method: 'POST',
+      body: {
+        ...roomFields(),
+        title: title || (hadLocalTranscript ? 'The First Live Keep Room' : 'New room'),
+        room_kind: roomKindValue,
+        imported_from: hadLocalTranscript ? `localStorage:${STORAGE_KEY}` : null,
+        metadata: legacyId ? { legacy_conversation_id: legacyId } : {},
+      },
+      prefer: 'return=representation',
+    });
+    const room = rows?.[0];
+    if (!room?.id) throw new Error('The Keep created a room but did not receive its key.');
+    state.conversationId = room.id;
+    saveState();
+    if (state.messages.length) await upsertMessages(state.messages);
+    await saveRoomState();
+    await patchRoom();
+    state.persistent = true;
+    applyRoomChrome(room);
+    saveState();
+    updateRuntimeChrome();
+    await refreshRooms();
+    return room;
+  }
+
+  async function hydrateRoom(room) {
+    const switchingRooms = state.conversationId !== room.id;
+    if (switchingRooms) {
+      state = freshState();
+      state.runtime = room.runtime_instruction_version ? {
+        id: room.runtime_instruction_id,
+        title: 'Dominic Runtime Instructions',
+        version: room.runtime_instruction_version,
+      } : null;
+      const versionOrder = { continuity: 1, soul: 2, reference: 3, threshold: 4 };
+      const documents = Object.entries(room.core_document_versions || {}).map(([key, version]) => ({
+        key, version, order: versionOrder[key] || 99,
+      })).sort((a, b) => a.order - b.order);
+      state.orientation = documents.length ? {
+        orientedAt: room.last_oriented_at,
+        asOf: room.last_oriented_at ? String(room.last_oriented_at).slice(0, 10) : 'saved snapshot',
+        documents,
+      } : null;
+    }
+    state.conversationId = room.id;
+    const [messages, roomState] = await Promise.all([
+      fetchRoomMessages(room.id),
+      fetchRoomState(room.id),
+    ]);
+    adoptRemoteMessages(messages || []);
+    state.previousResponseId = roomState?.previous_provider_response_id
+      || state.messages.at(-1)?.providerResponseId
+      || state.previousResponseId;
+    state.persistent = true;
+    applyRoomChrome(room);
+    saveState();
+    render();
+    updateRuntimeChrome();
+    renderRoomList();
+  }
+
+  async function switchRoom(roomId) {
+    if (sending || roomId === state.conversationId) return;
+    const room = rooms.find((item) => item.id === roomId) || await fetchRoom(roomId);
+    if (!room) return;
+    setBusy(true);
+    setNote('Opening the room…');
+    try {
+      await hydrateRoom(room);
+      persistenceReady = Promise.resolve(true);
+    } catch (error) {
+      setNote(error.message || 'That room would not open.', true);
+    } finally {
+      setBusy(false);
+      input.focus();
+    }
+  }
+
+  async function ensurePersistentRoom() {
+    if (!readSession()?.access_token) {
+      state.persistent = false;
+      saveState();
+      setNote('Sign into Cloudbrain to carry this room beyond this browser.', true);
+      return false;
+    }
+
+    try {
+      if (isUuid(state.conversationId)) {
+        const room = await fetchRoom(state.conversationId);
+        if (room) {
+          await hydrateRoom(room);
+          await refreshRooms();
+          return true;
+        }
+      }
+
+      if (state.messages.length) {
+        await createRoom('The First Live Keep Room');
+        setNote('The First Live Keep Room is now saved beyond this browser.');
+        return true;
+      }
+
+      const recent = await fetchRecentRoom();
+      if (recent) await hydrateRoom(recent);
+      else await createRoom();
+      await refreshRooms();
+      return true;
+    } catch (error) {
+      state.persistent = false;
+      saveState();
+      setNote(`This room is still local: ${error.message}`, true);
+      return false;
+    }
+  }
+
+  async function streamReply(response, target) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let reply = '';
+    let responseId = '';
+    let assistantMessageId = '';
+
+    const handleBlock = (block) => {
+      const data = block.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trim()).join('\n');
+      if (!data || data === '[DONE]') return;
+      let event;
+      try { event = JSON.parse(data); } catch { return; }
+      if (event.type === 'keep.runtime' && event.runtime) {
+        state.runtime = event.runtime;
+        saveState();
+        updateRuntimeChrome();
+      }
+      if (event.type === 'keep.orientation' && event.orientation) {
+        state.orientation = event.orientation;
+        saveState();
+        updateRuntimeChrome();
+      }
+      if (event.type === 'response.output_text.delta' && typeof event.delta === 'string') {
+        reply += event.delta;
+        target.copy.textContent = reply;
+        transcript.scrollTop = transcript.scrollHeight;
+      }
+      if (event.type === 'response.completed') responseId = event.response?.id || responseId;
+      if (event.type === 'keep.persisted') {
+        assistantMessageId = event.messageId || assistantMessageId;
+        responseId = event.responseId || responseId;
+      }
+      if (event.type === 'error') throw new Error(event.message || 'OpenAI stream error');
+    };
+
+    while (true) {
+      const { done, value } = await reader.read();
+      buffer += decoder.decode(value || new Uint8Array(), { stream: !done }).replace(/\r\n/g, '\n');
+      const blocks = buffer.split('\n\n');
+      buffer = blocks.pop() || '';
+      for (const block of blocks) handleBlock(block);
+      if (done) break;
+    }
+    if (buffer.trim()) handleBlock(buffer);
+    return { reply, responseId, assistantMessageId };
+  }
+
+  async function sendMessage(message) {
+    const turnId = crypto.randomUUID();
+    const louMessage = {
+      id: crypto.randomUUID(), turnId, role: 'lou', text: message,
+      createdAt: new Date().toISOString(), providerResponseId: '',
+    };
+    state.messages.push(louMessage);
+    createMessage('lou', message);
+    saveState();
+    setBusy(true);
+    setNote('Saving the turn into the room…');
+
+    let target = null;
+    try {
+      const durable = await persistenceReady;
+      if (!durable && !await ensurePersistentRoom()) throw new Error('The durable room is not available yet.');
+      await upsertMessages([louMessage]);
+      await patchRoom();
+
+      target = createMessage('dominic', '', true);
+      setNote('The thread is moving through the Keep…');
+      const response = await passage({
+        method: 'POST',
+        body: {
+          message,
+          room_id: state.conversationId,
+          user_message_id: louMessage.id,
+          turn_id: turnId,
+          created_at: louMessage.createdAt,
+        },
+      });
+      if (!response.ok || !response.body) throw new Error(await readError(response));
+      const { reply, responseId, assistantMessageId } = await streamReply(response, target);
+      if (!reply) throw new Error('The response completed without any text.');
+      if (!assistantMessageId) throw new Error('The reply arrived without its durable message key.');
+      target.article.classList.remove('is-streaming');
+      const dominicMessage = {
+        id: assistantMessageId, turnId, role: 'dominic', text: reply,
+        createdAt: new Date().toISOString(), providerResponseId: responseId,
+      };
+      state.messages.push(dominicMessage);
+      state.previousResponseId = responseId || state.previousResponseId;
+      saveState();
+      await upsertMessages([dominicMessage]);
+      await Promise.all([saveRoomState(), patchRoom()]);
+      await refreshRooms();
+      updateRuntimeChrome();
+    } catch (error) {
+      target?.article.remove();
+      setNote(error.message || 'The passage failed to open.', true);
+    } finally {
+      setBusy(false);
+      input.focus();
+    }
+  }
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const message = input.value.trim();
+    if (!message || sending || !connected) return;
+    input.value = '';
+    sendMessage(message);
+  });
+
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  async function startRoom(roomKindValue) {
+    if (sending) return;
+    const previousState = state;
+    const previousRoom = activeRoom;
+    setBusy(true);
+    try {
+      state = freshState();
+      await createRoom(roomKindValue === 'host_test' ? 'New host test' : 'New room', roomKindValue);
+      render();
+      updateRuntimeChrome();
+      setNote(roomKindValue === 'host_test'
+        ? 'A host-test room is ready. Its contents will not be treated as ordinary memory evidence.'
+        : 'A new durable room is ready. The first message will orient it.');
+    } catch (error) {
+      state = previousState;
+      applyRoomChrome(previousRoom);
+      render();
+      setNote(error.message || 'The new room could not be opened.', true);
+    } finally {
+      setBusy(false);
+      input.focus();
+    }
+  }
+
+  newButton?.addEventListener('click', () => startRoom('normal'));
+  newHostTestButton?.addEventListener('click', () => startRoom('host_test'));
+
+  loadState();
+  saveState();
+  render();
+  persistenceReady = ensurePersistentRoom();
+  passage()
+    .then((response) => response.ok ? response.json() : Promise.reject(new Error('Status unavailable')))
+    .then((status) => setConnected(Boolean(status.openai), status.model || ''))
+    .catch(() => setConnected(false));
+})();

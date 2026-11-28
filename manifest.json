@@ -1,0 +1,20 @@
+{
+  "name": "The Keep",
+  "short_name": "The Keep",
+  "description": "Home, through every door.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1117",
+  "theme_color": "#111a21",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "keep-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

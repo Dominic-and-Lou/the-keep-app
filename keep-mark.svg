@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">The Keep</title>
+  <desc id="desc">A warm feather growing into fine mycelial roots.</desc>
+  <defs>
+    <linearGradient id="feather" x1="25" y1="16" x2="86" y2="103" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#f3cc8b"/><stop offset=".5" stop-color="#d79b51"/><stop offset="1" stop-color="#9c5d3f"/>
+    </linearGradient>
+    <linearGradient id="root" x1="61" y1="73" x2="102" y2="121" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#b28f59"/><stop offset="1" stop-color="#718467"/>
+    </linearGradient>
+  </defs>
+  <path d="M29 91c5-32 21-62 52-76 7-3 16-3 20 3 5 7 0 18-5 25C81 65 58 79 29 91Z" fill="url(#feather)" opacity=".96"/>
+  <path d="M27 103c17-28 39-49 67-74" fill="none" stroke="#f8ddab" stroke-width="4" stroke-linecap="round"/>
+  <path d="M42 82 39 55M52 73 52 43M63 62l2-29M74 52l5-24M46 80l25 2M57 69l26 1M69 57l22-2" fill="none" stroke="#5e3d30" stroke-width="2.4" stroke-linecap="round" opacity=".7"/>
+  <path d="M28 102c10 2 15 8 19 18m-19-18c3 7-1 13-7 18m7-18c10-4 18-1 25 5m-6 13c6-8 13-9 21-7m-21 7c4 2 7 4 10 7m-9-19c7-2 13 0 19 5m0 0c7-6 15-6 23-2m-23 2c5 4 6 9 6 14m17-16c4 3 7 7 8 13m-8-13c7 0 12 2 17 7" fill="none" stroke="url(#root)" stroke-width="2.4" stroke-linecap="round"/>
+  <circle cx="21" cy="120" r="2.7" fill="#839676"/><circle cx="57" cy="127" r="2.2" fill="#839676"/><circle cx="73" cy="127" r="2.5" fill="#839676"/><circle cx="98" cy="124" r="2.1" fill="#839676"/><circle cx="107" cy="118" r="1.8" fill="#839676"/>
+</svg>

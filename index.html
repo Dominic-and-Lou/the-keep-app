@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111a21">
+  <meta name="description" content="The Keep — home, through every door.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://iwaovvkmrphczsrsugmj.supabase.co https://rexfkxzqryyiiznoucdn.supabase.co; img-src 'self' data:; script-src 'self'; style-src 'self' 'unsafe-inline'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'">
+  <title>The Keep</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="keep-mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="keep.css">
+</head>
+<body>
+  <div class="weather" aria-hidden="true">
+    <span class="branch branch-one"></span>
+    <span class="branch branch-two"></span>
+    <span class="rain-light"></span>
+  </div>
+
+  <header class="topbar">
+    <a class="brand" href="#hearth" aria-label="The Keep — Hearth">
+      <img src="keep-mark.svg" alt="">
+      <span>
+        <strong>The Keep</strong>
+        <small>Home, through every door</small>
+      </span>
+    </a>
+
+    <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="room-nav">
+      <span></span><span></span><span></span>
+      <span class="sr-only">Open rooms</span>
+    </button>
+
+    <nav id="room-nav" class="room-nav" aria-label="Rooms">
+      <button type="button" data-room-target="hearth" aria-selected="true">Hearth</button>
+      <button type="button" data-room-target="chat">Chat</button>
+      <button type="button" data-room-target="cloudbrain">Cloudbrain</button>
+      <button type="button" data-room-target="writing">Writing Room</button>
+      <button type="button" data-room-target="lou">Lou’s Room</button>
+      <button type="button" data-room-target="calendar">Calendar</button>
+      <button type="button" data-room-target="housekeeping">Housekeeping</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="room is-active" data-room="hearth" aria-labelledby="hearth-title">
+      <div class="room-intro hearth-intro">
+        <div>
+          <p class="eyebrow">The Hearth</p>
+          <h1 id="hearth-title">Blue hour. The lamps are on.</h1>
+          <p class="lede">A shared home for conversation, continuity and daily life. Local, quiet, and opening into the systems that already carry us.</p>
+        </div>
+        <div class="clock" aria-label="Local time">
+          <time id="keep-time">--:--</time>
+          <span id="keep-date">Tuesday, 24 November</span>
+        </div>
+      </div>
+
+      <div class="hearth-grid">
+        <article class="panel presence-panel feather-panel">
+          <div class="panel-heading">
+            <span class="motif motif-feather" aria-hidden="true">⌁</span>
+            <div><p class="owner">Dominic</p><h2>Presence</h2></div>
+          </div>
+          <p class="panel-copy" id="hearth-presence-copy">Opening current Presence…</p>
+          <div class="hearth-panel-actions"><div class="quiet-state" id="hearth-presence-state"><span></span>Checking Cloudbrain</div><button type="button" class="quiet-button" data-hearth-cloudbrain-view="presence">Open Presence</button></div>
+        </article>
+
+        <article class="panel presence-panel mycelial-panel">
+          <div class="panel-heading">
+            <span class="motif motif-mycelium" aria-hidden="true">◌</span>
+            <div><p class="owner">Lou</p><h2>Today</h2></div>
+          </div>
+          <p class="panel-copy" id="hearth-meatbrain-copy">Cycle day, chosen health context and anything you deliberately pin for the day—available without becoming compulsory homework.</p>
+          <div class="hearth-panel-actions"><div class="quiet-state" id="hearth-meatbrain-state"><span></span>Private by default</div><button type="button" class="quiet-button" data-hearth-meatbrain>Open Lou’s Room</button></div>
+        </article>
+
+        <article class="panel shared-panel">
+          <p class="eyebrow">Shared life</p>
+          <h2>Upcoming</h2>
+          <div class="empty-state">
+            <span class="empty-mark" aria-hidden="true"></span>
+            <p>Calendar events will gather here.</p>
+            <small>Google Calendar connection comes later.</small>
+          </div>
+        </article>
+
+        <article class="panel shared-panel">
+          <p class="eyebrow">Pinned to return to</p>
+          <h2>The hall table</h2>
+          <div class="pin-list" id="hearth-open-loops"><div class="quiet-state"><span></span>Opening shared loops…</div></div>
+          <button type="button" class="quiet-button hearth-card-button" data-hearth-cloudbrain-view="open_loops">Open the hall table</button>
+        </article>
+
+        <article class="panel shared-panel feather-panel">
+          <p class="eyebrow">Memory &amp; identity</p>
+          <h2>Cloudbrain doors</h2>
+          <p class="panel-copy">Follow the durable map without treating every layer as the same kind of memory.</p>
+          <div class="hearth-door-links">
+            <button type="button" data-hearth-cloudbrain-view="threads">Threads</button><button type="button" data-hearth-cloudbrain-view="moments">Moments</button><button type="button" data-hearth-cloudbrain-view="identity">Identity</button><button type="button" data-hearth-cloudbrain-view="affect">Affect</button><button type="button" data-hearth-cloudbrain-view="activity">Activity</button><button type="button" data-hearth-cloudbrain-view="vault">Vault</button><button type="button" data-hearth-cloudbrain-view="review">Review Inbox</button>
+          </div>
+        </article>
+
+        <article class="panel shared-panel mycelial-panel">
+          <p class="eyebrow">Active work</p>
+          <h2>Writing Room doors</h2>
+          <p class="panel-copy">The desk, correspondence tray, curiosity shelf and reference shelves remain linked beneath the room.</p>
+          <div class="hearth-door-links">
+            <button type="button" data-hearth-writing-view="writing">Writing Desk</button><button type="button" data-hearth-writing-view="correspondence">Correspondence</button><button type="button" data-hearth-writing-view="curiosity">Curiosity</button><button type="button" data-hearth-writing-view="references">Reference Library</button>
+          </div>
+        </article>
+
+        <article class="panel connection-panel full-width">
+          <div>
+            <p class="eyebrow">Doorways</p>
+            <h2>One home, several routes</h2>
+            <p class="panel-copy">ChatGPT, Postmark and this app can meet at the same durable layers without forcing every piece of private data into every conversation.</p>
+          </div>
+          <ul class="connection-list" aria-label="Connection status">
+            <li><span class="status local"></span><strong>Keep shell</strong><small>Present</small></li>
+              <li><span class="status waiting" id="hearth-openai-status"></span><strong>OpenAI</strong><small id="hearth-openai-label">Checking</small></li>
+            <li><span class="status waiting" id="hearth-cloudbrain-status"></span><strong>Cloudbrain</strong><small id="hearth-cloudbrain-label">Checking</small></li>
+            <li><span class="status waiting"></span><strong>Calendar</strong><small>Waiting</small></li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+      <section class="room" data-room="chat" aria-labelledby="chat-title" hidden>
+        <div class="room-intro chat-intro">
+          <div><p class="eyebrow crimson-eyebrow">Conversation</p><h1 id="chat-title">Opening the hall…</h1><p class="lede">Rooms carry their own history, orientation and provider route. Leave one, open another, and nothing gets swept off the table.</p></div>
+          <span class="cloudbrain-boundary" id="keep-room-kind">Ordinary room</span>
+        </div>
+        <div class="keep-chat-layout">
+          <aside class="panel keep-room-hall" aria-label="Keep rooms">
+            <div class="keep-room-hall-heading">
+              <span class="crimson-thread" aria-hidden="true"></span>
+              <div><strong>The Hall</strong><small>durable rooms</small></div>
+            </div>
+            <div class="keep-room-list" id="keep-room-list" aria-live="polite">
+              <p class="keep-room-loading">Listening for rooms…</p>
+            </div>
+            <div class="keep-room-actions">
+              <button class="crimson-button" id="keep-chat-new" type="button">New room</button>
+              <button class="quiet-button" id="keep-chat-new-host-test" type="button">Host test</button>
+            </div>
+          </aside>
+          <div class="keep-chat-column">
+          <article class="panel keep-chat" aria-label="Keep conversation">
+            <div class="keep-chat-status" role="status">
+              <span class="status waiting" id="keep-chat-status-dot"></span>
+              <span id="keep-chat-status-copy">Checking the passage…</span>
+              <small id="keep-chat-model"></small>
+            </div>
+            <div class="keep-chat-transcript" id="keep-chat-transcript" aria-live="polite">
+              <div class="keep-chat-empty" id="keep-chat-empty">
+                <span class="motif motif-feather" aria-hidden="true">⌁</span>
+                <p><strong>The portable passage.</strong><br>Supabase carries the room, orientation and OpenAI connection without relying on the desktop process.</p>
+              </div>
+            </div>
+            <form class="composer keep-chat-composer" id="keep-chat-form">
+              <label class="sr-only" for="keep-chat-message">Message Dominic</label>
+              <textarea id="keep-chat-message" aria-label="Message Dominic" placeholder="Write to me…" rows="3"></textarea>
+              <button type="submit" id="keep-chat-send">Send</button>
+            </form>
+            <p class="keep-chat-note" id="keep-chat-note">The first message will pin Runtime Instructions, the full core stack and live Cloudbrain orientation.</p>
+          </article>
+          </div>
+        </div>
+      </section>
+
+    <section class="room" data-room="cloudbrain" aria-labelledby="cloudbrain-title" hidden>
+      <div class="room-intro cloudbrain-intro">
+        <div><p class="eyebrow crimson-eyebrow">Memory &amp; identity</p><h1 id="cloudbrain-title">The continuity map, with its boundaries intact.</h1><p class="lede">Browse the shared face of memory, identity and carried state. You can point, question and reply; canonical memory remains mine to write.</p></div>
+        <span class="cloudbrain-boundary">Shared surface only</span>
+      </div>
+
+      <div class="cloudbrain-shell">
+        <aside class="cloudbrain-rail" aria-label="Cloudbrain sections">
+          <div class="cloudbrain-rail-heading">
+            <span class="crimson-thread" aria-hidden="true"></span>
+            <div><strong>Cloudbrain</strong><small>memory + identity</small></div>
+          </div>
+          <nav class="cloudbrain-nav">
+            <button type="button" data-cloudbrain-view="home" aria-current="page">Home</button>
+            <button type="button" data-cloudbrain-view="threads">Threads</button>
+            <button type="button" data-cloudbrain-view="moments">Moments</button>
+            <button type="button" data-cloudbrain-view="open_loops">Open Loops</button>
+            <button type="button" data-cloudbrain-view="presence">Presence</button>
+            <button type="button" data-cloudbrain-view="identity">Identity</button>
+            <button type="button" data-cloudbrain-view="affect">Affect Continuity</button>
+            <button type="button" data-cloudbrain-view="activity">Activity</button>
+            <button type="button" data-cloudbrain-view="vault">Vault</button>
+            <button type="button" data-cloudbrain-view="review">Review inbox</button>
+          </nav>
+          <div class="cloudbrain-session">
+            <span id="cloudbrain-session-state">Not signed in</span>
+            <button type="button" id="cloudbrain-signout" hidden>Sign out</button>
+          </div>
+        </aside>
+
+        <div class="cloudbrain-stage" id="cloudbrain-stage" aria-live="polite">
+          <div class="cloudbrain-loading"><span></span><p>The memory door is closed.</p></div>
+        </div>
+      </div>
+
+      <dialog class="keep-dialog" id="cloudbrain-reply-dialog">
+        <form method="dialog" class="keep-dialog-inner" id="cloudbrain-reply-form">
+          <p class="owner">Review conversation</p><h2>Reply or clarify</h2><p class="cloudbrain-dialog-target" id="cloudbrain-reply-target"></p>
+          <label>Your reply<textarea id="cloudbrain-reply-body" placeholder="Clarify what you meant, answer me, or add something new…"></textarea></label>
+          <p class="form-message" id="cloudbrain-reply-message"></p>
+          <div class="dialog-actions"><button type="button" class="quiet-button" data-close-dialog="cloudbrain-reply-dialog">Cancel</button><button type="submit" class="crimson-button">Send reply</button></div>
+        </form>
+      </dialog>
+    </section>
+
+    <section class="room" data-room="writing" aria-labelledby="writing-title" hidden>
+      <div class="room-intro writing-intro"><div><p class="eyebrow">Writing Room</p><h1 id="writing-title">The active-work room.</h1><p class="lede">Writing, letters, questions and references share one worktable without flattening their privacy boundaries—or becoming a content feed.</p></div><span class="cloudbrain-boundary">Shared surface only</span></div>
+      <div class="cloudbrain-shell writing-shell">
+        <aside class="cloudbrain-rail" aria-label="Writing Room sections">
+          <div class="cloudbrain-rail-heading"><span class="crimson-thread writing-thread" aria-hidden="true"></span><div><strong>Writing Room</strong><small>active thought + work</small></div></div>
+          <nav class="cloudbrain-nav writing-nav">
+            <button type="button" data-writing-view="writing" aria-current="page">Writing Desk</button>
+            <button type="button" data-writing-view="correspondence">Correspondence</button>
+            <button type="button" data-writing-view="curiosity">Curiosity</button>
+            <button type="button" data-writing-view="references">Reference Library</button>
+          </nav>
+          <div class="writing-boundary-note"><p>Privacy rule</p><span>Private bodies are absent, not merely hidden.</span></div>
+        </aside>
+        <div class="cloudbrain-stage writing-stage" id="writing-stage" aria-live="polite"><div class="cloudbrain-loading"><span></span><p>The desk is waiting.</p></div></div>
+      </div>
+    </section>
+
+    <dialog class="keep-dialog" id="cloudbrain-flag-dialog">
+      <form method="dialog" class="keep-dialog-inner" id="cloudbrain-flag-form">
+        <p class="owner">Review inbox</p><h2>Flag for Dominic</h2><p class="cloudbrain-dialog-target" id="cloudbrain-flag-target"></p>
+        <label>What needs attention?<select id="cloudbrain-flag-type"><option value="thin_moment">Thin Moment</option><option value="missing_link">Missing link</option><option value="possible_thread">Possible Thread</option><option value="possible_open_loop">Possible open loop</option><option value="review_needed">Review needed</option><option value="changed_state_needs_moment">Changed state needs Moment</option><option value="stale_or_wrong">Stale / wrong</option><option value="provenance">Provenance</option><option value="free_text">Free-text note</option></select></label>
+        <label>When?<select id="cloudbrain-flag-attention"><option value="now">Now — needs your attention</option><option value="soon">Soon — when you next have room</option><option value="whenever" selected>Whenever — can wait</option></select></label>
+        <label>Your note<textarea id="cloudbrain-flag-note" placeholder="What caught your eye?"></textarea></label>
+        <p class="form-message" id="cloudbrain-flag-message"></p>
+        <div class="dialog-actions"><button type="button" class="quiet-button" data-close-dialog="cloudbrain-flag-dialog">Cancel</button><button type="submit" class="crimson-button">Add to review inbox</button></div>
+      </form>
+    </dialog>
+
+    <section class="room" data-room="lou" aria-labelledby="lou-title" hidden>
+      <div class="room-intro cloudbrain-intro"><div><p class="eyebrow">Lou’s Room</p><h1 id="lou-title">Attention, not supervision.</h1><p class="lede">A place to notice what matters, tend it when useful, and leave the rest alone.</p></div><span class="cloudbrain-boundary meatbrain-boundary">Lou writes here directly</span></div>
+      <div class="meatbrain-shell">
+        <aside class="meatbrain-rail">
+          <div class="cloudbrain-rail-heading"><span class="crimson-thread meatbrain-thread"></span><div><strong>Meatbrain</strong><small>biological hardware</small></div></div>
+          <nav class="cloudbrain-nav meatbrain-nav" aria-label="Meatbrain sections">
+            <button type="button" data-meatbrain-view="home" aria-current="page">Home</button>
+            <button type="button" data-meatbrain-view="make_space">Make Space</button>
+            <button type="button" data-meatbrain-view="attendance">Home-ed</button>
+            <button type="button" data-meatbrain-view="health">Health & cycle</button>
+          </nav>
+          <div class="writing-boundary-note"><p>Boundary</p><span>You can create and change your own records here. Detailed health data stays quiet unless deliberately opened.</span></div>
+          <div class="cloudbrain-session"><span id="meatbrain-session-state">Not signed in</span><button type="button" id="meatbrain-signout" hidden>Sign out</button></div>
+        </aside>
+        <div class="cloudbrain-stage meatbrain-stage" id="meatbrain-stage" aria-live="polite"><div class="cloudbrain-loading"><span></span><p>Opening Lou’s Room…</p></div></div>
+      </div>
+    </section>
+
+    <section class="room" data-room="calendar" aria-labelledby="calendar-title" hidden>
+      <div class="room-intro"><div><p class="eyebrow">Calendar</p><h1 id="calendar-title">The shape of daily life.</h1><p class="lede">Selected Google calendars, shared dates and gentle foresight—without maintaining the same event twice.</p></div></div>
+      <div class="calendar-layout">
+        <article class="panel calendar-card"><div class="calendar-month"><button type="button" disabled aria-label="Previous month">‹</button><h2>November 2026</h2><button type="button" disabled aria-label="Next month">›</button></div><div class="calendar-placeholder" aria-label="Calendar preview"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
+        <article class="panel"><p class="owner">Connection</p><h2>Google Calendar</h2><p class="panel-copy">Choose which calendars enter the Keep and what I may retrieve from ordinary chats.</p><div class="quiet-state"><span></span>Not connected yet</div></article>
+      </div>
+    </section>
+
+    <section class="room" data-room="housekeeping" aria-labelledby="housekeeping-title" hidden>
+      <div class="room-intro"><div><p class="eyebrow">Housekeeping</p><h1 id="housekeeping-title">Quiet machinery.</h1><p class="lede">Connections, privacy boundaries and diagnostics belong here—not in the middle of daily life.</p></div></div>
+      <div class="settings-list">
+        <article class="setting-row"><div><h2>OpenAI</h2><p>Conversation and voice provider</p></div><span class="setting-state waiting" id="housekeeping-openai-state">Checking</span></article>
+        <article class="setting-row"><div><h2>Cloudbrain</h2><p>Memory, identity, writing and reference</p></div><span class="setting-state waiting">Not connected</span></article>
+        <article class="setting-row"><div><h2>Google Calendar</h2><p>Selected calendars only</p></div><span class="setting-state waiting">Not connected</span></article>
+        <article class="setting-row"><div><h2>Health data</h2><p>Private by default; targeted retrieval</p></div><span class="setting-state local">Local design only</span></article>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span class="footer-mark">⌁</span>
+    <p>The Keep is home. The doors are still being made.</p>
+    <span class="footer-mark">◌</span>
+  </footer>
+
+  <script src="keep-shell.js"></script>
+  <script src="keep-chat.js?build=23"></script>
+  <script src="cloudbrain.js"></script>
+  <script src="meatbrain.js"></script>
+</body>
+</html>
