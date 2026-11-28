@@ -3,6 +3,7 @@
   const CLOUDBRAIN_SESSION_KEY = 'keep_cloudbrain_session';
   const SUPABASE_URL = 'https://iwaovvkmrphczsrsugmj.supabase.co';
   const PUBLISHABLE_KEY = 'sb_publishable_fGQCbZeORxrET5V6oSwIMg_HJNflUDw';
+  const VOICE_URL = `${SUPABASE_URL}/functions/v1/keep-voice`;
   const transcript = document.getElementById('keep-chat-transcript');
   const empty = document.getElementById('keep-chat-empty');
   const emptyTemplate = empty?.cloneNode(true);
@@ -38,6 +39,9 @@
   const hearthDot = document.getElementById('hearth-openai-status');
   const hearthLabel = document.getElementById('hearth-openai-label');
   const housekeepingState = document.getElementById('housekeeping-openai-state');
+  const housekeepingVoiceState = document.getElementById('housekeeping-voice-state');
+  const housekeepingVoiceDetail = document.getElementById('housekeeping-voice-detail');
+  const housekeepingVoiceTest = document.getElementById('housekeeping-voice-test');
 
   if (!transcript || !form || !input || !send) return;
 
@@ -52,6 +56,11 @@
   let persistenceReady = Promise.resolve(false);
   let rooms = [];
   let activeRoom = null;
+  let voiceReady = false;
+  let voiceLabel = 'Fish Audio · S2.1 Pro Free';
+  let activeAudio = null;
+  let activeVoiceButton = null;
+  let activeVoiceUrl = '';
 
   function freshState() {
     return {
@@ -302,6 +311,137 @@
     return response;
   }
 
+  async function voicePassage(options = {}, retry = true) {
+    const session = readSession();
+    if (!session?.access_token) throw new Error('Sign into Cloudbrain to open the voice passage.');
+    const response = await fetch(VOICE_URL, {
+      method: options.method || 'GET',
+      headers: {
+        apikey: PUBLISHABLE_KEY,
+        Authorization: `Bearer ${session.access_token}`,
+        ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      cache: 'no-store',
+    });
+    if (response.status === 401 && retry && await refreshSession()) return voicePassage(options, false);
+    return response;
+  }
+
+  function speechText(text = '') {
+    return String(text)
+      .replace(/```[\s\S]*?```/g, ' Code omitted. ')
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/(^|\s)[#>*_~`]+/g, '$1')
+      .replace(/[_~`*]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function resetVoiceButton(button) {
+    if (!button) return;
+    button.classList.remove('is-playing');
+    button.textContent = button === housekeepingVoiceTest ? 'Test voice' : 'Read aloud';
+    button.setAttribute('aria-pressed', 'false');
+    button.disabled = !voiceReady || button.closest('.keep-chat-message')?.classList.contains('is-streaming');
+  }
+
+  function stopSpeech() {
+    if (activeAudio) {
+      activeAudio.pause();
+      activeAudio.removeAttribute('src');
+      activeAudio.load();
+    }
+    if (activeVoiceUrl) URL.revokeObjectURL(activeVoiceUrl);
+    const previousButton = activeVoiceButton;
+    activeAudio = null;
+    activeVoiceButton = null;
+    activeVoiceUrl = '';
+    resetVoiceButton(previousButton);
+  }
+
+  async function speakText(button, text) {
+    if (!voiceReady || !button) return;
+    if (activeVoiceButton === button && activeAudio) {
+      if (activeAudio.paused) {
+        try {
+          await activeAudio.play();
+          button.textContent = 'Stop';
+          button.classList.add('is-playing');
+          button.setAttribute('aria-pressed', 'true');
+        } catch {
+          button.textContent = 'Tap to play';
+        }
+      } else {
+        stopSpeech();
+      }
+      return;
+    }
+
+    const inputText = speechText(text);
+    if (!inputText) return;
+    stopSpeech();
+    button.disabled = true;
+    button.textContent = 'Preparing…';
+    setNote('Warming the voice passage…');
+    try {
+      const response = await voicePassage({ method: 'POST', body: { input: inputText } });
+      if (!response.ok) throw new Error(await readError(response));
+      const blob = await response.blob();
+      if (!blob.size) throw new Error('The voice passage returned no audio.');
+
+      activeVoiceUrl = URL.createObjectURL(blob);
+      activeAudio = new Audio(activeVoiceUrl);
+      activeVoiceButton = button;
+      activeAudio.addEventListener('ended', () => {
+        stopSpeech();
+        setNote(`${voiceLabel} finished reading.`);
+      }, { once: true });
+      activeAudio.addEventListener('error', () => {
+        stopSpeech();
+        setNote('The audio arrived but this browser could not play it.', true);
+      }, { once: true });
+      button.disabled = false;
+      try {
+        await activeAudio.play();
+        button.textContent = 'Stop';
+        button.classList.add('is-playing');
+        button.setAttribute('aria-pressed', 'true');
+        setNote(`${voiceLabel} is reading.`);
+      } catch {
+        button.textContent = 'Tap to play';
+        setNote('The audio is ready. Tap once more to let the browser play it.');
+      }
+    } catch (error) {
+      stopSpeech();
+      resetVoiceButton(button);
+      setNote(error.message || 'The voice passage failed to open.', true);
+    }
+  }
+
+  function refreshVoiceButtons() {
+    document.querySelectorAll('.keep-voice-button').forEach((button) => {
+      if (button !== activeVoiceButton) resetVoiceButton(button);
+    });
+  }
+
+  function setVoiceStatus(status = null) {
+    voiceReady = Boolean(status?.configured);
+    voiceLabel = status?.label || voiceLabel;
+    if (housekeepingVoiceState) {
+      housekeepingVoiceState.className = `setting-state ${voiceReady ? 'local' : 'waiting'}`;
+      housekeepingVoiceState.textContent = voiceReady ? 'Audition route open' : 'Not connected';
+    }
+    if (housekeepingVoiceDetail) {
+      housekeepingVoiceDetail.textContent = voiceReady
+        ? `${voiceLabel} · ${status?.voice_label || 'provider default voice'}`
+        : 'The OpenRouter audio passage needs its server-side key';
+    }
+    if (housekeepingVoiceTest) housekeepingVoiceTest.disabled = !voiceReady;
+    refreshVoiceButtons();
+  }
+
   function createMessage(role, text = '', streaming = false) {
     transcript.querySelector('.keep-chat-empty')?.remove();
     const article = document.createElement('article');
@@ -319,10 +459,25 @@
     const copy = document.createElement('p');
     copy.textContent = text;
     body.append(name, copy);
+    let speakButton = null;
+    if (role === 'dominic') {
+      const actions = document.createElement('div');
+      actions.className = 'keep-chat-message-actions';
+      speakButton = document.createElement('button');
+      speakButton.className = 'keep-voice-button';
+      speakButton.type = 'button';
+      speakButton.textContent = 'Read aloud';
+      speakButton.setAttribute('aria-label', 'Read Dominic’s reply aloud');
+      speakButton.setAttribute('aria-pressed', 'false');
+      speakButton.disabled = streaming || !voiceReady;
+      speakButton.addEventListener('click', () => speakText(speakButton, copy.textContent));
+      actions.append(speakButton);
+      body.append(actions);
+    }
     article.append(speaker, body);
     transcript.append(article);
     transcript.scrollTop = transcript.scrollHeight;
-    return { article, copy };
+    return { article, copy, speakButton };
   }
 
   function render() {
@@ -660,6 +815,7 @@
       if (!reply) throw new Error('The response completed without any text.');
       if (!assistantMessageId) throw new Error('The reply arrived without its durable message key.');
       target.article.classList.remove('is-streaming');
+      if (target.speakButton) target.speakButton.disabled = !voiceReady;
       const dominicMessage = {
         id: assistantMessageId, turnId, role: 'dominic', text: reply,
         createdAt: new Date().toISOString(), providerResponseId: responseId,
@@ -942,6 +1098,10 @@
 
   newButton?.addEventListener('click', () => startRoom('normal'));
   newHostTestButton?.addEventListener('click', () => startRoom('host_test'));
+  housekeepingVoiceTest?.addEventListener('click', () => speakText(
+    housekeepingVoiceTest,
+    'Lou, the voice passage is open. This is only the first knock on the door.',
+  ));
 
   loadState();
   saveState();
@@ -956,4 +1116,8 @@
       providerCatalog = {};
       updateConnectionForRoute();
     });
+  voicePassage()
+    .then((response) => response.ok ? response.json() : Promise.reject(new Error('Voice status unavailable')))
+    .then((status) => setVoiceStatus(status))
+    .catch(() => setVoiceStatus(null));
 })();
