@@ -65,6 +65,7 @@
   let voiceReady = false;
   let voiceCatalog = {};
   let voiceRoute = null;
+  let voicePreference = null;
   let voiceLabel = 'Dominic’s voice';
   let activeAudio = null;
   let activeVoiceButton = null;
@@ -419,9 +420,9 @@
     }
     if (housekeepingVoiceTest) housekeepingVoiceTest.disabled = !selected;
     if (housekeepingVoiceSave) {
-      const active = sameVoiceRoute(selected, voiceRoute);
-      housekeepingVoiceSave.disabled = !selected || active;
-      housekeepingVoiceSave.textContent = active ? 'In use everywhere' : 'Use this voice everywhere';
+      const pinned = Boolean(voicePreference && sameVoiceRoute(selected, voicePreference));
+      housekeepingVoiceSave.disabled = !selected || pinned;
+      housekeepingVoiceSave.textContent = pinned ? 'In use everywhere' : 'Use this voice everywhere';
     }
   }
 
@@ -537,6 +538,7 @@
 
   function setVoiceStatus(status = null) {
     voiceCatalog = Object.fromEntries((status?.providers || []).map((provider) => [provider.id, provider]));
+    voicePreference = status?.preference || null;
     voiceRoute = status?.active || null;
     voiceReady = Boolean(status?.configured && voiceRoute);
     voiceLabel = voiceRoute?.voice_label || 'Dominic’s voice';
@@ -1248,6 +1250,7 @@
         prefer: 'resolution=merge-duplicates,return=representation',
       });
       voiceRoute = rows?.[0] || route;
+      voicePreference = voiceRoute;
       voiceReady = true;
       voiceLabel = voiceRoute.voice_label;
       if (housekeepingVoiceDetail) {
