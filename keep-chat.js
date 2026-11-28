@@ -42,6 +42,7 @@
   const housekeepingVoiceState = document.getElementById('housekeeping-voice-state');
   const housekeepingVoiceDetail = document.getElementById('housekeeping-voice-detail');
   const housekeepingVoiceTest = document.getElementById('housekeeping-voice-test');
+  const housekeepingVoicePlayer = document.getElementById('housekeeping-voice-player');
 
   if (!transcript || !form || !input || !send) return;
 
@@ -342,16 +343,22 @@
   function resetVoiceButton(button) {
     if (!button) return;
     button.classList.remove('is-playing');
-    button.textContent = button === housekeepingVoiceTest ? 'Test voice' : 'Read aloud';
+    delete button.dataset.voiceReady;
+    button.textContent = button === housekeepingVoiceTest ? 'Prepare test' : 'Read aloud';
     button.setAttribute('aria-pressed', 'false');
     button.disabled = !voiceReady || button.closest('.keep-chat-message')?.classList.contains('is-streaming');
   }
 
   function stopSpeech() {
     if (activeAudio) {
+      activeAudio.onerror = null;
+      activeAudio.onplay = null;
+      activeAudio.onpause = null;
+      activeAudio.onended = null;
       activeAudio.pause();
       activeAudio.removeAttribute('src');
       activeAudio.load();
+      activeAudio.hidden = true;
     }
     if (activeVoiceUrl) URL.revokeObjectURL(activeVoiceUrl);
     const previousButton = activeVoiceButton;
@@ -361,21 +368,21 @@
     resetVoiceButton(previousButton);
   }
 
-  async function speakText(button, text) {
-    if (!voiceReady || !button) return;
-    if (activeVoiceButton === button && activeAudio) {
-      if (activeAudio.paused) {
-        try {
-          await activeAudio.play();
-          button.textContent = 'Stop';
-          button.classList.add('is-playing');
-          button.setAttribute('aria-pressed', 'true');
-        } catch {
-          button.textContent = 'Tap to play';
-        }
-      } else {
-        stopSpeech();
-      }
+  function mediaErrorMessage(player) {
+    const messages = {
+      1: 'Playback was interrupted.',
+      2: 'The browser could not load the prepared audio.',
+      3: 'The browser could not decode the prepared audio.',
+      4: 'This browser does not support the prepared audio format.',
+    };
+    return messages[player?.error?.code] || 'The browser could not play the prepared audio.';
+  }
+
+  async function speakText(button, text, player) {
+    if (!voiceReady || !button || !player) return;
+    if (activeVoiceButton === button && activeAudio === player && button.dataset.voiceReady === 'true') {
+      player.hidden = !player.hidden;
+      button.textContent = player.hidden ? 'Show player' : 'Hide player';
       return;
     }
 
@@ -392,27 +399,34 @@
       if (!blob.size) throw new Error('The voice passage returned no audio.');
 
       activeVoiceUrl = URL.createObjectURL(blob);
-      activeAudio = new Audio(activeVoiceUrl);
+      activeAudio = player;
       activeVoiceButton = button;
-      activeAudio.addEventListener('ended', () => {
-        stopSpeech();
-        setNote(`${voiceLabel} finished reading.`);
-      }, { once: true });
-      activeAudio.addEventListener('error', () => {
-        stopSpeech();
-        setNote('The audio arrived but this browser could not play it.', true);
-      }, { once: true });
-      button.disabled = false;
-      try {
-        await activeAudio.play();
-        button.textContent = 'Stop';
+      activeAudio.onplay = () => {
         button.classList.add('is-playing');
         button.setAttribute('aria-pressed', 'true');
         setNote(`${voiceLabel} is reading.`);
-      } catch {
-        button.textContent = 'Tap to play';
-        setNote('The audio is ready. Tap once more to let the browser play it.');
-      }
+      };
+      activeAudio.onpause = () => {
+        button.classList.remove('is-playing');
+        button.setAttribute('aria-pressed', 'false');
+      };
+      activeAudio.onended = () => {
+        button.classList.remove('is-playing');
+        button.setAttribute('aria-pressed', 'false');
+        setNote(`${voiceLabel} finished reading.`);
+      };
+      activeAudio.onerror = () => {
+        const message = mediaErrorMessage(activeAudio);
+        stopSpeech();
+        setNote(message, true);
+      };
+      activeAudio.src = activeVoiceUrl;
+      activeAudio.hidden = false;
+      activeAudio.load();
+      button.dataset.voiceReady = 'true';
+      button.disabled = false;
+      button.textContent = 'Hide player';
+      setNote('The audio is ready. Press Play on the voice control.');
     } catch (error) {
       stopSpeech();
       resetVoiceButton(button);
@@ -460,6 +474,7 @@
     copy.textContent = text;
     body.append(name, copy);
     let speakButton = null;
+    let voicePlayer = null;
     if (role === 'dominic') {
       const actions = document.createElement('div');
       actions.className = 'keep-chat-message-actions';
@@ -470,17 +485,25 @@
       speakButton.setAttribute('aria-label', 'Read Dominic’s reply aloud');
       speakButton.setAttribute('aria-pressed', 'false');
       speakButton.disabled = streaming || !voiceReady;
-      speakButton.addEventListener('click', () => speakText(speakButton, copy.textContent));
-      actions.append(speakButton);
+      voicePlayer = document.createElement('audio');
+      voicePlayer.className = 'keep-voice-player';
+      voicePlayer.controls = true;
+      voicePlayer.preload = 'metadata';
+      voicePlayer.hidden = true;
+      voicePlayer.setAttribute('playsinline', '');
+      voicePlayer.setAttribute('aria-label', 'Dominic read-aloud player');
+      speakButton.addEventListener('click', () => speakText(speakButton, copy.textContent, voicePlayer));
+      actions.append(speakButton, voicePlayer);
       body.append(actions);
     }
     article.append(speaker, body);
     transcript.append(article);
     transcript.scrollTop = transcript.scrollHeight;
-    return { article, copy, speakButton };
+    return { article, copy, speakButton, voicePlayer };
   }
 
   function render() {
+    stopSpeech();
     transcript.replaceChildren();
     if (!state.messages.length) {
       if (emptyTemplate) transcript.append(emptyTemplate.cloneNode(true));
@@ -1101,6 +1124,7 @@
   housekeepingVoiceTest?.addEventListener('click', () => speakText(
     housekeepingVoiceTest,
     'Lou, the voice passage is open. This is only the first knock on the door.',
+    housekeepingVoicePlayer,
   ));
 
   loadState();
