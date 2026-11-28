@@ -677,8 +677,13 @@
     const route = providerCatalog[providerId];
     const models = [...(route?.models || [])];
     if (selectedModel && !models.some((model) => model.id === selectedModel)) {
-      models.unshift({ id: selectedModel, name: selectedModel });
+      models.push({ id: selectedModel, name: selectedModel });
     }
+    models.sort((left, right) => String(left.name || left.id).localeCompare(
+      String(right.name || right.id),
+      'en',
+      { sensitivity: 'base', numeric: true },
+    ));
     modelSelect.replaceChildren();
     if (!models.length) {
       const option = document.createElement('option');
