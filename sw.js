@@ -3,7 +3,7 @@
  * Caches the shell for offline access, always fetches chat live
  */
 
-const CACHE_NAME = 'the-keep-v25';
+const CACHE_NAME = 'the-keep-v26';
 const SCOPE_URL = new URL(self.registration.scope);
 const scopedUrl = (path) => new URL(path, SCOPE_URL).href;
 const INDEX_URL = scopedUrl('./');
@@ -12,7 +12,7 @@ const SHELL = [
   scopedUrl('index.html'),
   scopedUrl('keep.css'),
   scopedUrl('keep-shell.js'),
-  scopedUrl('keep-chat.js?build=25'),
+  scopedUrl('keep-chat.js?build=26'),
   scopedUrl('cloudbrain.js'),
   scopedUrl('meatbrain.js'),
   scopedUrl('keep-mark.svg'),

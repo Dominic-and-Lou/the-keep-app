@@ -169,6 +169,12 @@ h2 { margin: 0 0 10px; font-size: clamp(1.35rem, 2vw, 1.75rem); line-height: 1.1
 .keep-chat-route-summary { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 9px; text-align: right; }
 .keep-chat-route-button { padding: 6px 9px; font-size: .68rem; white-space: nowrap; }
 .keep-route-hint { margin: -5px 0 0; color: var(--text-dim); font-size: .76rem; line-height: 1.5; }
+.keep-host-pin-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 12px; border: 1px solid rgba(224,168,92,.18); border-radius: 12px; background: rgba(224,168,92,.045); }
+.keep-host-pin-row > div { display: grid; gap: 2px; }
+.keep-host-pin-row strong { color: var(--text-soft); font-size: .8rem; }
+.keep-host-pin-row small { color: var(--text-dim); font-size: .7rem; line-height: 1.35; }
+.keep-host-pin-button { flex: 0 0 auto; white-space: nowrap; }
+.keep-host-pin-button.is-pinned { border-color: rgba(199,98,105,.5); color: #f1bcc1; background: rgba(140,38,57,.15); }
 .keep-chat-transcript { min-height: 410px; max-height: min(62vh, 720px); overflow-y: auto; scroll-behavior: smooth; }
 .keep-chat-empty { display: grid; place-content: center; justify-items: center; min-height: 410px; padding: 48px; color: var(--text-dim); text-align: center; }
 .keep-chat-empty .motif { margin-bottom: 15px; color: var(--crimson-light); font-size: 2.3rem; }
@@ -473,6 +479,8 @@ footer { display: flex; align-items: center; justify-content: center; gap: 16px;
   .cloudbrain-session { display: flex; justify-content: space-between; margin-top: 13px; padding-top: 12px; }
 }
 @media (max-width: 680px) {
+  .keep-host-pin-row { align-items: stretch; flex-direction: column; }
+  .keep-host-pin-button { width: 100%; }
   main { width: min(100% - 24px, var(--max)); }
   .topbar { padding-inline: 14px; }
   .brand small { display: none; }

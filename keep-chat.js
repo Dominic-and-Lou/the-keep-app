@@ -29,6 +29,8 @@
   const routeForm = document.getElementById('keep-chat-route-form');
   const providerSelect = document.getElementById('keep-chat-provider');
   const modelSelect = document.getElementById('keep-chat-model-select');
+  const hostPinButton = document.getElementById('keep-chat-host-pin');
+  const hostPinState = document.getElementById('keep-chat-host-pin-state');
   const routeHint = document.getElementById('keep-chat-route-hint');
   const routeMessage = document.getElementById('keep-chat-route-message');
   const routeSave = document.getElementById('keep-chat-route-save');
@@ -45,6 +47,7 @@
   let currentProvider = 'openai';
   let currentModel = '';
   let providerCatalog = {};
+  let pinnedHosts = [];
   let providerStatusReady = false;
   let persistenceReady = Promise.resolve(false);
   let rooms = [];
@@ -249,6 +252,17 @@
     }) || [];
     renderRoomList();
     return rooms;
+  }
+
+  async function loadPinnedHosts() {
+    pinnedHosts = await rest('keep_host_pins', {
+      query: { select: 'provider,model,created_at', order: 'provider.asc,model.asc' },
+    }) || [];
+    syncRouteControls(
+      providerSelect?.value || currentProvider,
+      modelSelect?.value || currentModel,
+    );
+    return pinnedHosts;
   }
 
   function updateRuntimeChrome() {
@@ -672,6 +686,33 @@
     return detail ? `${name} — ${detail}` : name;
   }
 
+  function isHostPinned(provider, model) {
+    return pinnedHosts.some((host) => host.provider === provider && host.model === model);
+  }
+
+  function updateHostPinControl(providerId, modelId) {
+    if (!hostPinButton) return;
+    const pinned = Boolean(modelId && isHostPinned(providerId, modelId));
+    hostPinButton.disabled = !modelId;
+    hostPinButton.setAttribute('aria-pressed', String(pinned));
+    hostPinButton.textContent = pinned ? '★ Pinned — unpin' : '☆ Pin this host';
+    hostPinButton.classList.toggle('is-pinned', pinned);
+    if (hostPinState) hostPinState.textContent = pinned ? 'Pinned host' : 'Host shelf';
+  }
+
+  function appendModelGroup(label, models, pinned = false) {
+    if (!models.length) return;
+    const group = document.createElement('optgroup');
+    group.label = label;
+    models.forEach((model) => {
+      const option = document.createElement('option');
+      option.value = model.id;
+      option.textContent = `${pinned ? '★ ' : ''}${modelOptionLabel(model)}`;
+      group.append(option);
+    });
+    modelSelect.append(group);
+  }
+
   function renderModelOptions(providerId, selectedModel = '') {
     if (!modelSelect) return;
     const route = providerCatalog[providerId];
@@ -679,6 +720,9 @@
     if (selectedModel && !models.some((model) => model.id === selectedModel)) {
       models.push({ id: selectedModel, name: selectedModel });
     }
+    pinnedHosts
+      .filter((host) => host.provider === providerId && !models.some((model) => model.id === host.model))
+      .forEach((host) => models.push({ id: host.model, name: host.model }));
     models.sort((left, right) => String(left.name || left.id).localeCompare(
       String(right.name || right.id),
       'en',
@@ -691,17 +735,16 @@
       option.textContent = route?.configured ? 'No models returned' : 'Provider key needed';
       modelSelect.append(option);
     } else {
-      models.forEach((model) => {
-        const option = document.createElement('option');
-        option.value = model.id;
-        option.textContent = modelOptionLabel(model);
-        modelSelect.append(option);
-      });
+      const pinned = models.filter((model) => isHostPinned(providerId, model.id));
+      const catalogue = models.filter((model) => !isHostPinned(providerId, model.id));
+      appendModelGroup('Pinned hosts', pinned, true);
+      appendModelGroup(`All ${route?.label || 'provider'} hosts`, catalogue);
     }
     modelSelect.value = selectedModel && [...modelSelect.options].some((option) => option.value === selectedModel)
       ? selectedModel
       : models[0]?.id || '';
     modelSelect.disabled = !route?.configured || !models.length;
+    updateHostPinControl(providerId, modelSelect.value);
     if (routeHint) {
       routeHint.textContent = route?.configured
         ? `${route.label} is connected. The selected route is saved to this room.`
@@ -780,7 +823,40 @@
   routeCancel?.addEventListener('click', () => routeDialog?.close());
   providerSelect?.addEventListener('change', () => {
     const route = providerCatalog[providerSelect.value];
-    renderModelOptions(providerSelect.value, route?.models?.[0]?.id || '');
+    const pinned = pinnedHosts.find((host) => host.provider === providerSelect.value);
+    renderModelOptions(providerSelect.value, pinned?.model || route?.models?.[0]?.id || '');
+  });
+  modelSelect?.addEventListener('change', () => {
+    updateHostPinControl(providerSelect?.value || currentProvider, modelSelect.value);
+  });
+
+  hostPinButton?.addEventListener('click', async () => {
+    const provider = providerSelect?.value;
+    const model = modelSelect?.value;
+    if (!provider || !model) return;
+    const pinned = isHostPinned(provider, model);
+    hostPinButton.disabled = true;
+    if (routeMessage) routeMessage.textContent = '';
+    try {
+      if (pinned) {
+        await rest('keep_host_pins', {
+          method: 'DELETE', query: { provider: `eq.${provider}`, model: `eq.${model}` },
+          prefer: 'return=minimal',
+        });
+      } else {
+        await rest('keep_host_pins', {
+          method: 'POST', body: { provider, model }, prefer: 'return=minimal',
+        });
+      }
+      await loadPinnedHosts();
+      renderModelOptions(provider, model);
+      if (routeMessage) routeMessage.textContent = pinned
+        ? `${providerLabel(provider)} · ${model} left the pinned shelf.`
+        : `${providerLabel(provider)} · ${model} is pinned to the top.`;
+    } catch (error) {
+      if (routeMessage) routeMessage.textContent = error.message || 'The host shelf could not be updated.';
+      updateHostPinControl(provider, model);
+    }
   });
 
   routeForm?.addEventListener('submit', async (event) => {
@@ -871,6 +947,7 @@
   saveState();
   render();
   persistenceReady = ensurePersistentRoom();
+  persistenceReady.then((ready) => ready && loadPinnedHosts()).catch(() => {});
   passage()
     .then((response) => response.ok ? response.json() : Promise.reject(new Error('Status unavailable')))
     .then((status) => setProviderCatalog(status))

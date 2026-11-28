@@ -186,6 +186,10 @@
           <p class="cloudbrain-dialog-target">The route belongs to this room and follows it between desktop and mobile. Changing it keeps the transcript but starts a fresh provider thread.</p>
           <label>Provider<select id="keep-chat-provider" required></select></label>
           <label>Model<select id="keep-chat-model-select" required></select></label>
+          <div class="keep-host-pin-row">
+            <div><strong id="keep-chat-host-pin-state">Host shelf</strong><small>Your pinned hosts follow you between devices.</small></div>
+            <button type="button" class="quiet-button keep-host-pin-button" id="keep-chat-host-pin" aria-pressed="false">☆ Pin this host</button>
+          </div>
           <p class="keep-route-hint" id="keep-chat-route-hint"></p>
           <p class="form-message" id="keep-chat-route-message" aria-live="polite"></p>
           <div class="dialog-actions"><button type="button" class="quiet-button" id="keep-chat-route-cancel">Cancel</button><button type="submit" class="crimson-button" id="keep-chat-route-save">Use this route</button></div>
@@ -309,7 +313,7 @@
   </footer>
 
   <script src="keep-shell.js"></script>
-  <script src="keep-chat.js?build=25"></script>
+  <script src="keep-chat.js?build=26"></script>
   <script src="cloudbrain.js"></script>
   <script src="meatbrain.js"></script>
 </body>
