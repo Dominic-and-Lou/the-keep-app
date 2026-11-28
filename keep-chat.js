@@ -1431,7 +1431,9 @@
     updateHostPinControl(providerId, modelSelect.value);
     if (routeHint) {
       routeHint.textContent = route?.configured
-        ? `${route.label} is connected. The selected route is saved to this room.`
+        ? route.id === 'openrouter'
+          ? 'OpenRouter is connected. The Keep requires zero retention and forbids provider data collection for every room request.'
+          : `${route.label} is connected. The selected route is saved to this room.`
         : `${route?.label || 'This provider'} needs its server-side key before it can carry a conversation.`;
     }
     if (routeSave) routeSave.disabled = !route?.configured || !modelSelect.value;
