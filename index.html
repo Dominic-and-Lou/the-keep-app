@@ -196,6 +196,28 @@
         </form>
       </dialog>
 
+      <dialog class="keep-dialog" id="keep-chat-edit-dialog">
+        <form method="dialog" class="keep-dialog-inner" id="keep-chat-edit-form">
+          <p class="owner">Turn branch</p><h2>Edit your message</h2>
+          <p class="cloudbrain-dialog-target">The original wording and reply stay preserved. This version becomes the active branch for the next turn.</p>
+          <label>Your message<textarea id="keep-chat-edit-input" maxlength="30000" required></textarea></label>
+          <p class="form-message" id="keep-chat-edit-message" aria-live="polite"></p>
+          <div class="dialog-actions"><button type="button" class="quiet-button" id="keep-chat-edit-cancel">Cancel</button><button type="submit" class="crimson-button">Save and regenerate</button></div>
+        </form>
+      </dialog>
+
+      <dialog class="keep-dialog" id="keep-chat-alternate-dialog">
+        <form method="dialog" class="keep-dialog-inner" id="keep-chat-alternate-form">
+          <p class="owner">Response branch</p><h2>Try this turn through another host</h2>
+          <p class="cloudbrain-dialog-target">The room keeps its usual cognitive environment. This host only makes another preserved version of the latest reply.</p>
+          <label>Provider<select id="keep-chat-alternate-provider" required></select></label>
+          <label>Model<select id="keep-chat-alternate-model" required></select></label>
+          <p class="keep-route-hint" id="keep-chat-alternate-hint"></p>
+          <p class="form-message" id="keep-chat-alternate-message" aria-live="polite"></p>
+          <div class="dialog-actions"><button type="button" class="quiet-button" id="keep-chat-alternate-cancel">Cancel</button><button type="submit" class="crimson-button" id="keep-chat-alternate-submit">Make another version</button></div>
+        </form>
+      </dialog>
+
     <section class="room" data-room="cloudbrain" aria-labelledby="cloudbrain-title" hidden>
       <div class="room-intro cloudbrain-intro">
         <div><p class="eyebrow crimson-eyebrow">Memory &amp; identity</p><h1 id="cloudbrain-title">The continuity map, with its boundaries intact.</h1><p class="lede">Browse the shared face of memory, identity and carried state. You can point, question and reply; canonical memory remains mine to write.</p></div>
@@ -330,7 +352,7 @@
   </footer>
 
   <script src="keep-shell.js"></script>
-  <script src="keep-chat.js?build=30"></script>
+  <script src="keep-chat.js?build=31"></script>
   <script src="cloudbrain.js"></script>
   <script src="meatbrain.js"></script>
 </body>

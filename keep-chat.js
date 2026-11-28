@@ -36,6 +36,19 @@
   const routeMessage = document.getElementById('keep-chat-route-message');
   const routeSave = document.getElementById('keep-chat-route-save');
   const routeCancel = document.getElementById('keep-chat-route-cancel');
+  const editDialog = document.getElementById('keep-chat-edit-dialog');
+  const editForm = document.getElementById('keep-chat-edit-form');
+  const editInput = document.getElementById('keep-chat-edit-input');
+  const editMessage = document.getElementById('keep-chat-edit-message');
+  const editCancel = document.getElementById('keep-chat-edit-cancel');
+  const alternateDialog = document.getElementById('keep-chat-alternate-dialog');
+  const alternateForm = document.getElementById('keep-chat-alternate-form');
+  const alternateProvider = document.getElementById('keep-chat-alternate-provider');
+  const alternateModel = document.getElementById('keep-chat-alternate-model');
+  const alternateHint = document.getElementById('keep-chat-alternate-hint');
+  const alternateMessage = document.getElementById('keep-chat-alternate-message');
+  const alternateSubmit = document.getElementById('keep-chat-alternate-submit');
+  const alternateCancel = document.getElementById('keep-chat-alternate-cancel');
   const hearthDot = document.getElementById('hearth-openai-status');
   const hearthLabel = document.getElementById('hearth-openai-label');
   const housekeepingState = document.getElementById('housekeeping-openai-state');
@@ -70,6 +83,9 @@
   let activeAudio = null;
   let activeVoiceButton = null;
   let activeVoiceUrl = '';
+  let remoteRows = [];
+  let editTarget = null;
+  let alternateTarget = null;
 
   function freshState() {
     return {
@@ -561,7 +577,142 @@
     refreshVoiceButtons();
   }
 
-  function createMessage(role, text = '', streaming = false) {
+  function safeLink(value = '') {
+    try {
+      const url = new URL(value);
+      return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
+    } catch { return ''; }
+  }
+
+  function appendInlineMarkdown(parent, source = '') {
+    const pattern = /(`([^`\n]+)`|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*\n]+)\*|_([^_\n]+)_|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))/gi;
+    let cursor = 0;
+    for (const match of source.matchAll(pattern)) {
+      if (match.index > cursor) parent.append(document.createTextNode(source.slice(cursor, match.index)));
+      let element = null;
+      if (match[2] !== undefined) {
+        element = document.createElement('code');
+        element.textContent = match[2];
+      } else if (match[3] !== undefined || match[4] !== undefined) {
+        element = document.createElement('strong');
+        appendInlineMarkdown(element, match[3] ?? match[4]);
+      } else if (match[5] !== undefined || match[6] !== undefined) {
+        element = document.createElement('em');
+        appendInlineMarkdown(element, match[5] ?? match[6]);
+      } else {
+        const href = safeLink(match[8]);
+        if (href) {
+          element = document.createElement('a');
+          element.href = href;
+          element.target = '_blank';
+          element.rel = 'noopener noreferrer';
+          element.textContent = match[7];
+        }
+      }
+      parent.append(element || document.createTextNode(match[0]));
+      cursor = match.index + match[0].length;
+    }
+    if (cursor < source.length) parent.append(document.createTextNode(source.slice(cursor)));
+  }
+
+  function renderMarkdown(target, source = '') {
+    target.replaceChildren();
+    const lines = String(source).replace(/\r\n/g, '\n').split('\n');
+    const isBlockStart = (line) => /^(?:```|#{1,4}\s|>\s?|[-+*]\s+|\d+\.\s+)/.test(line);
+    let index = 0;
+    while (index < lines.length) {
+      const line = lines[index];
+      if (!line.trim()) { index += 1; continue; }
+      if (line.startsWith('```')) {
+        const language = line.slice(3).trim();
+        const code = [];
+        index += 1;
+        while (index < lines.length && !lines[index].startsWith('```')) code.push(lines[index++]);
+        if (index < lines.length) index += 1;
+        const pre = document.createElement('pre');
+        const codeElement = document.createElement('code');
+        if (language) codeElement.dataset.language = language;
+        codeElement.textContent = code.join('\n');
+        pre.append(codeElement);
+        target.append(pre);
+        continue;
+      }
+      const heading = line.match(/^(#{1,4})\s+(.+)$/);
+      if (heading) {
+        const element = document.createElement(`h${Math.min(heading[1].length + 2, 6)}`);
+        appendInlineMarkdown(element, heading[2]);
+        target.append(element);
+        index += 1;
+        continue;
+      }
+      if (/^>\s?/.test(line)) {
+        const quote = document.createElement('blockquote');
+        const parts = [];
+        while (index < lines.length && /^>\s?/.test(lines[index])) parts.push(lines[index++].replace(/^>\s?/, ''));
+        appendInlineMarkdown(quote, parts.join('\n'));
+        target.append(quote);
+        continue;
+      }
+      const listMatch = line.match(/^([-+*]|\d+\.)\s+(.+)$/);
+      if (listMatch) {
+        const ordered = /\d+\./.test(listMatch[1]);
+        const list = document.createElement(ordered ? 'ol' : 'ul');
+        const listPattern = ordered ? /^\d+\.\s+(.+)$/ : /^[-+*]\s+(.+)$/;
+        while (index < lines.length) {
+          const item = lines[index].match(listPattern);
+          if (!item) break;
+          const li = document.createElement('li');
+          appendInlineMarkdown(li, item[1]);
+          list.append(li);
+          index += 1;
+        }
+        target.append(list);
+        continue;
+      }
+      const paragraphLines = [line];
+      index += 1;
+      while (index < lines.length && lines[index].trim() && !isBlockStart(lines[index])) paragraphLines.push(lines[index++]);
+      const paragraph = document.createElement('p');
+      paragraphLines.forEach((part, partIndex) => {
+        if (partIndex) paragraph.append(document.createElement('br'));
+        appendInlineMarkdown(paragraph, part);
+      });
+      target.append(paragraph);
+    }
+  }
+
+  function actionButton(label, className = '') {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `keep-message-action ${className}`.trim();
+    button.textContent = label;
+    return button;
+  }
+
+  function appendVariantControls(actions, message) {
+    const options = message.variantOptions || [];
+    if (options.length < 2) return;
+    const position = Math.max(0, message.activeVariantPosition || 0);
+    const controls = document.createElement('span');
+    controls.className = 'keep-variant-controls';
+    const previous = actionButton('‹', 'keep-variant-step');
+    const label = document.createElement('span');
+    label.textContent = `${position + 1} of ${options.length}`;
+    const next = actionButton('›', 'keep-variant-step');
+    previous.disabled = sending;
+    next.disabled = sending;
+    previous.setAttribute('aria-label', 'Show the previous preserved version');
+    next.setAttribute('aria-label', 'Show the next preserved version');
+    previous.addEventListener('click', () => activateVariant(message, -1));
+    next.addEventListener('click', () => activateVariant(message, 1));
+    controls.append(previous, label, next);
+    actions.append(controls);
+  }
+
+  function createMessage(message, text = '', streaming = false) {
+    const data = typeof message === 'string' ? { role: message, text } : message;
+    const role = data.role;
+    const content = data.text || '';
     transcript.querySelector('.keep-chat-empty')?.remove();
     const article = document.createElement('article');
     article.className = `keep-chat-message ${role}${streaming ? ' is-streaming' : ''}`;
@@ -575,30 +726,47 @@
     body.className = 'keep-chat-message-body';
     const name = document.createElement('strong');
     name.textContent = role === 'lou' ? 'Lou' : 'Dominic';
-    const copy = document.createElement('p');
-    copy.textContent = text;
+    const copy = document.createElement('div');
+    copy.className = 'keep-message-copy';
+    if (streaming) copy.textContent = content;
+    else renderMarkdown(copy, content);
     body.append(name, copy);
     let speakButton = null;
     let voicePlayer = null;
-    if (role === 'dominic') {
+    const hasActions = role === 'dominic' || (role === 'lou' && data.isLatestTurn) || (data.variantOptions || []).length > 1;
+    if (hasActions) {
       const actions = document.createElement('div');
       actions.className = 'keep-chat-message-actions';
-      speakButton = document.createElement('button');
-      speakButton.className = 'keep-voice-button';
-      speakButton.type = 'button';
-      speakButton.textContent = 'Read aloud';
-      speakButton.setAttribute('aria-label', 'Read Dominic’s reply aloud');
-      speakButton.setAttribute('aria-pressed', 'false');
-      speakButton.disabled = streaming || !voiceReady;
-      voicePlayer = document.createElement('audio');
-      voicePlayer.className = 'keep-voice-player';
-      voicePlayer.controls = true;
-      voicePlayer.preload = 'metadata';
-      voicePlayer.hidden = true;
-      voicePlayer.setAttribute('playsinline', '');
-      voicePlayer.setAttribute('aria-label', 'Dominic read-aloud player');
-      speakButton.addEventListener('click', () => speakText(speakButton, copy.textContent, voicePlayer));
-      actions.append(speakButton, voicePlayer);
+      if (role === 'dominic') {
+        speakButton = document.createElement('button');
+        speakButton.className = 'keep-voice-button';
+        speakButton.type = 'button';
+        speakButton.textContent = 'Read aloud';
+        speakButton.setAttribute('aria-label', 'Read Dominic’s reply aloud');
+        speakButton.setAttribute('aria-pressed', 'false');
+        speakButton.disabled = streaming || !voiceReady;
+        voicePlayer = document.createElement('audio');
+        voicePlayer.className = 'keep-voice-player';
+        voicePlayer.controls = true;
+        voicePlayer.preload = 'metadata';
+        voicePlayer.hidden = true;
+        voicePlayer.setAttribute('playsinline', '');
+        voicePlayer.setAttribute('aria-label', 'Dominic read-aloud player');
+        speakButton.addEventListener('click', () => speakText(speakButton, copy.textContent, voicePlayer));
+        actions.append(speakButton, voicePlayer);
+        if (data.isLatestTurn && !streaming) {
+          const regenerate = actionButton('Regenerate');
+          regenerate.addEventListener('click', () => regenerateReply(data));
+          const alternate = actionButton('Try another host');
+          alternate.addEventListener('click', () => openAlternateHost(data));
+          actions.append(regenerate, alternate);
+        }
+      } else if (data.isLatestTurn && !streaming) {
+        const edit = actionButton('Edit message');
+        edit.addEventListener('click', () => openEditMessage(data));
+        actions.append(edit);
+      }
+      appendVariantControls(actions, data);
       body.append(actions);
     }
     article.append(speaker, body);
@@ -614,7 +782,7 @@
       if (emptyTemplate) transcript.append(emptyTemplate.cloneNode(true));
       return;
     }
-    state.messages.forEach((message) => createMessage(message.role, message.text));
+    state.messages.forEach((message) => createMessage(message));
   }
 
   function setBusy(value) {
@@ -654,6 +822,9 @@
 
   function messageRow(message, index) {
     const isLastAssistant = message.role === 'dominic' && index === state.messages.length - 1;
+    const userMessage = message.role === 'dominic'
+      ? state.messages.find((item) => item.role === 'lou' && item.turnId === message.turnId)
+      : null;
     return {
       id: message.id,
       room_id: state.conversationId,
@@ -661,10 +832,16 @@
       role: message.role === 'lou' ? 'user' : 'assistant',
       speaker: message.role,
       content: message.text,
+      content_format: 'markdown',
       status: 'complete',
-      provider: message.role === 'dominic' ? currentProvider : null,
-      model: message.role === 'dominic' ? (currentModel || 'gpt-5.6-sol') : null,
+      provider: message.role === 'dominic' ? (message.provider || currentProvider) : null,
+      model: message.role === 'dominic' ? (message.model || currentModel || 'gpt-5.6-sol') : null,
       provider_response_id: message.providerResponseId || (isLastAssistant ? state.previousResponseId || null : null),
+      reply_to_message_id: userMessage?.id || null,
+      variant_index: message.variantIndex || 1,
+      is_active_variant: message.isActiveVariant !== false,
+      variant_reason: message.variantReason || 'original',
+      edited_from_message_id: message.editedFromMessageId || null,
       provenance: state.persistent
         ? { surface: 'keep', passage: 'supabase-edge' }
         : { surface: 'keep', imported: true },
@@ -730,14 +907,79 @@
   }
 
   function adoptRemoteMessages(rows) {
-    state.messages = (rows || []).map((row) => ({
-      id: row.id,
-      turnId: row.turn_id,
-      role: row.speaker === 'lou' ? 'lou' : 'dominic',
-      text: row.content,
-      createdAt: row.created_at,
-      providerResponseId: row.provider_response_id || '',
-    }));
+    remoteRows = (rows || []).filter((row) => row.status === 'complete' && ['user', 'assistant'].includes(row.role));
+    const turns = new Map();
+    remoteRows.forEach((row) => {
+      if (!turns.has(row.turn_id)) turns.set(row.turn_id, []);
+      turns.get(row.turn_id).push(row);
+    });
+    const orderedTurns = [...turns.entries()]
+      .map(([turnId, turnRows]) => ({
+        turnId,
+        rows: turnRows.sort((left, right) => Number(left.ordinal) - Number(right.ordinal)),
+        ordinal: Math.min(...turnRows.map((row) => Number(row.ordinal))),
+      }))
+      .sort((left, right) => left.ordinal - right.ordinal);
+
+    const visible = [];
+    orderedTurns.forEach((turn, turnIndex) => {
+      const users = turn.rows.filter((row) => row.role === 'user')
+        .sort((left, right) => (Number(left.variant_index) - Number(right.variant_index)) || (Number(left.ordinal) - Number(right.ordinal)));
+      const assistants = turn.rows.filter((row) => row.role === 'assistant')
+        .sort((left, right) => (Number(left.variant_index) - Number(right.variant_index)) || (Number(left.ordinal) - Number(right.ordinal)));
+      const activeUser = users.find((row) => row.is_active_variant) || users.at(-1);
+      if (!activeUser) return;
+      const attached = assistants.filter((row) => row.reply_to_message_id === activeUser.id);
+      const activeAssistant = attached.find((row) => row.is_active_variant) || attached.at(-1) || null;
+      const latest = turnIndex === orderedTurns.length - 1;
+      const userOptions = users.map((user) => {
+        const replies = assistants.filter((assistant) => assistant.reply_to_message_id === user.id);
+        const reply = replies.find((assistant) => assistant.is_active_variant) || replies.at(-1);
+        return reply ? {
+          userMessageId: user.id,
+          assistantMessageId: reply.id,
+          variantIndex: Number(user.variant_index) || 1,
+        } : null;
+      }).filter(Boolean);
+      const assistantOptions = attached.map((assistant) => ({
+        userMessageId: activeUser.id,
+        assistantMessageId: assistant.id,
+        variantIndex: Number(assistant.variant_index) || 1,
+      }));
+      visible.push({
+        id: activeUser.id,
+        turnId: turn.turnId,
+        role: 'lou',
+        text: activeUser.content,
+        createdAt: activeUser.created_at,
+        providerResponseId: '',
+        variantIndex: Number(activeUser.variant_index) || 1,
+        variantReason: activeUser.variant_reason || 'original',
+        isActiveVariant: true,
+        isLatestTurn: latest,
+        variantOptions: userOptions,
+        activeVariantPosition: Math.max(0, userOptions.findIndex((option) => option.userMessageId === activeUser.id)),
+      });
+      if (activeAssistant) {
+        visible.push({
+          id: activeAssistant.id,
+          turnId: turn.turnId,
+          role: 'dominic',
+          text: activeAssistant.content,
+          createdAt: activeAssistant.created_at,
+          providerResponseId: activeAssistant.provider_response_id || '',
+          provider: activeAssistant.provider || '',
+          model: activeAssistant.model || '',
+          variantIndex: Number(activeAssistant.variant_index) || 1,
+          variantReason: activeAssistant.variant_reason || 'original',
+          isActiveVariant: true,
+          isLatestTurn: latest,
+          variantOptions: assistantOptions,
+          activeVariantPosition: Math.max(0, assistantOptions.findIndex((option) => option.assistantMessageId === activeAssistant.id)),
+        });
+      }
+    });
+    state.messages = visible;
   }
 
   async function createRoom(title = null, roomKindValue = 'normal') {
@@ -866,6 +1108,7 @@
     let reply = '';
     let responseId = '';
     let assistantMessageId = '';
+    let persisted = null;
 
     const handleBlock = (block) => {
       const data = block.split('\n').filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trim()).join('\n');
@@ -889,6 +1132,7 @@
       }
       if (event.type === 'response.completed') responseId = event.response?.id || responseId;
       if (event.type === 'keep.persisted') {
+        persisted = event;
         assistantMessageId = event.messageId || assistantMessageId;
         responseId = event.responseId || responseId;
       }
@@ -904,7 +1148,7 @@
       if (done) break;
     }
     if (buffer.trim()) handleBlock(buffer);
-    return { reply, responseId, assistantMessageId };
+    return { reply, responseId, assistantMessageId, persisted };
   }
 
   async function sendMessage(message) {
@@ -943,16 +1187,18 @@
       if (!reply) throw new Error('The response completed without any text.');
       if (!assistantMessageId) throw new Error('The reply arrived without its durable message key.');
       target.article.classList.remove('is-streaming');
+      renderMarkdown(target.copy, reply);
       if (target.speakButton) target.speakButton.disabled = !voiceReady;
       const dominicMessage = {
         id: assistantMessageId, turnId, role: 'dominic', text: reply,
         createdAt: new Date().toISOString(), providerResponseId: responseId,
+        provider: currentProvider, model: currentModel,
       };
       state.messages.push(dominicMessage);
       state.previousResponseId = responseId || state.previousResponseId;
       saveState();
-      await upsertMessages([dominicMessage]);
-      await Promise.all([saveRoomState(), patchRoom()]);
+      const room = await fetchRoom(state.conversationId);
+      if (room) await hydrateRoom(room);
       await refreshRooms();
       updateRuntimeChrome();
     } catch (error) {
@@ -964,10 +1210,184 @@
     }
   }
 
+  async function refreshActiveRoom() {
+    const room = await fetchRoom(state.conversationId);
+    if (room) await hydrateRoom(room);
+    await refreshRooms();
+  }
+
+  async function generateVariant(action, sourceMessage, options = {}) {
+    if (sending || !sourceMessage?.id) return;
+    const provider = options.provider || sourceMessage.provider || currentProvider;
+    const model = options.model || sourceMessage.model || currentModel;
+    setBusy(true);
+    setNote(action === 'edit'
+      ? 'Branching the latest turn from your edit…'
+      : `Asking ${providerLabel(provider)} · ${model} for another version…`);
+    const target = createMessage({ role: 'dominic', text: '' }, '', true);
+    try {
+      const body = action === 'edit'
+        ? {
+          action,
+          room_id: state.conversationId,
+          user_message_id: sourceMessage.id,
+          message: options.message,
+          provider,
+          model,
+        }
+        : {
+          action: 'regenerate',
+          room_id: state.conversationId,
+          assistant_message_id: sourceMessage.id,
+          provider,
+          model,
+        };
+      const response = await passage({ method: 'POST', body });
+      if (!response.ok || !response.body) throw new Error(await readError(response));
+      const { reply, responseId, assistantMessageId } = await streamReply(response, target);
+      if (!reply || !assistantMessageId) throw new Error('The new version was not preserved.');
+      target.article.classList.remove('is-streaming');
+      renderMarkdown(target.copy, reply);
+      state.previousResponseId = responseId || state.previousResponseId;
+      saveState();
+      await refreshActiveRoom();
+      setNote(action === 'edit'
+        ? 'Your edit is active. The earlier wording and reply are still preserved.'
+        : `The new ${providerLabel(provider)} version is active. Use the arrows to compare it with the others.`);
+    } catch (error) {
+      target.article.remove();
+      setNote(error.message || 'That branch could not be made.', true);
+    } finally {
+      setBusy(false);
+      input.focus();
+    }
+  }
+
+  async function regenerateReply(message) {
+    await generateVariant('regenerate', message, {
+      provider: message.provider || currentProvider,
+      model: message.model || currentModel,
+    });
+  }
+
+  async function activateVariant(message, direction) {
+    if (sending || !message?.variantOptions?.length) return;
+    const options = message.variantOptions;
+    const current = Math.max(0, message.activeVariantPosition || 0);
+    const selected = options[(current + direction + options.length) % options.length];
+    if (!selected?.userMessageId || !selected?.assistantMessageId) return;
+    setBusy(true);
+    setNote('Opening the preserved version…');
+    try {
+      const response = await passage({
+        method: 'POST',
+        body: {
+          action: 'activate_variant',
+          room_id: state.conversationId,
+          turn_id: message.turnId,
+          user_message_id: selected.userMessageId,
+          assistant_message_id: selected.assistantMessageId,
+        },
+      });
+      if (!response.ok) throw new Error(await readError(response));
+      await refreshActiveRoom();
+      setNote('That preserved version is active and will carry into the next turn.');
+    } catch (error) {
+      setNote(error.message || 'That preserved version would not open.', true);
+    } finally {
+      setBusy(false);
+      input.focus();
+    }
+  }
+
+  function openEditMessage(message) {
+    if (!editDialog || !editInput || sending) return;
+    editTarget = message;
+    editInput.value = message.text || '';
+    if (editMessage) editMessage.textContent = '';
+    editDialog.showModal();
+    editInput.focus();
+    editInput.setSelectionRange(editInput.value.length, editInput.value.length);
+  }
+
+  function renderAlternateProviders(selectedProvider = currentProvider, selectedModel = currentModel) {
+    if (!alternateProvider) return;
+    const routes = Object.values(providerCatalog).filter((route) => route.configured);
+    alternateProvider.replaceChildren();
+    routes.forEach((route) => {
+      const option = document.createElement('option');
+      option.value = route.id;
+      option.textContent = route.label;
+      alternateProvider.append(option);
+    });
+    alternateProvider.value = routes.some((route) => route.id === selectedProvider)
+      ? selectedProvider
+      : routes[0]?.id || '';
+    renderAlternateModelOptions(alternateProvider.value, selectedModel);
+  }
+
+  function openAlternateHost(message) {
+    if (!alternateDialog || sending) return;
+    alternateTarget = message;
+    if (alternateMessage) alternateMessage.textContent = '';
+    renderAlternateProviders(message.provider || currentProvider, message.model || currentModel);
+    alternateDialog.showModal();
+  }
+
   function modelOptionLabel(model) {
     const name = model.name && model.name !== model.id ? `${model.name} · ${model.id}` : model.id;
     const detail = [model.free ? 'free' : '', model.context ? `${Math.round(model.context / 1000)}k context` : ''].filter(Boolean).join(' · ');
     return detail ? `${name} — ${detail}` : name;
+  }
+
+  function providerModels(providerId, selectedModel = '') {
+    const route = providerCatalog[providerId];
+    const models = [...(route?.models || [])];
+    if (selectedModel && !models.some((model) => model.id === selectedModel)) {
+      models.push({ id: selectedModel, name: selectedModel });
+    }
+    pinnedHosts
+      .filter((host) => host.provider === providerId && !models.some((model) => model.id === host.model))
+      .forEach((host) => models.push({ id: host.model, name: host.model }));
+    return models.sort((left, right) => String(left.name || left.id).localeCompare(
+      String(right.name || right.id),
+      'en',
+      { sensitivity: 'base', numeric: true },
+    ));
+  }
+
+  function appendModelGroupTo(select, label, models, pinned = false) {
+    if (!select || !models.length) return;
+    const group = document.createElement('optgroup');
+    group.label = label;
+    models.forEach((model) => {
+      const option = document.createElement('option');
+      option.value = model.id;
+      option.textContent = `${pinned ? '★ ' : ''}${modelOptionLabel(model)}`;
+      group.append(option);
+    });
+    select.append(group);
+  }
+
+  function renderAlternateModelOptions(providerId, selectedModel = '') {
+    if (!alternateModel) return;
+    const route = providerCatalog[providerId];
+    const models = providerModels(providerId, selectedModel);
+    alternateModel.replaceChildren();
+    const pinned = models.filter((model) => isHostPinned(providerId, model.id));
+    const catalogue = models.filter((model) => !isHostPinned(providerId, model.id));
+    appendModelGroupTo(alternateModel, 'Pinned hosts', pinned, true);
+    appendModelGroupTo(alternateModel, `All ${route?.label || 'provider'} hosts`, catalogue);
+    alternateModel.value = selectedModel && [...alternateModel.options].some((option) => option.value === selectedModel)
+      ? selectedModel
+      : pinned[0]?.id || models[0]?.id || '';
+    alternateModel.disabled = !route?.configured || !models.length;
+    if (alternateHint) {
+      alternateHint.textContent = route?.configured
+        ? 'This makes a preserved alternative; it does not change the room’s default host.'
+        : `${route?.label || 'This provider'} is not connected.`;
+    }
+    if (alternateSubmit) alternateSubmit.disabled = !route?.configured || !alternateModel.value;
   }
 
   function isHostPinned(provider, model) {
@@ -985,33 +1405,13 @@
   }
 
   function appendModelGroup(label, models, pinned = false) {
-    if (!models.length) return;
-    const group = document.createElement('optgroup');
-    group.label = label;
-    models.forEach((model) => {
-      const option = document.createElement('option');
-      option.value = model.id;
-      option.textContent = `${pinned ? '★ ' : ''}${modelOptionLabel(model)}`;
-      group.append(option);
-    });
-    modelSelect.append(group);
+    appendModelGroupTo(modelSelect, label, models, pinned);
   }
 
   function renderModelOptions(providerId, selectedModel = '') {
     if (!modelSelect) return;
     const route = providerCatalog[providerId];
-    const models = [...(route?.models || [])];
-    if (selectedModel && !models.some((model) => model.id === selectedModel)) {
-      models.push({ id: selectedModel, name: selectedModel });
-    }
-    pinnedHosts
-      .filter((host) => host.provider === providerId && !models.some((model) => model.id === host.model))
-      .forEach((host) => models.push({ id: host.model, name: host.model }));
-    models.sort((left, right) => String(left.name || left.id).localeCompare(
-      String(right.name || right.id),
-      'en',
-      { sensitivity: 'base', numeric: true },
-    ));
+    const models = providerModels(providerId, selectedModel);
     modelSelect.replaceChildren();
     if (!models.length) {
       const option = document.createElement('option');
@@ -1095,6 +1495,45 @@
     } finally {
       if (submit) submit.disabled = false;
     }
+  });
+
+  editCancel?.addEventListener('click', () => editDialog?.close());
+  editForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!editTarget || !editInput) return;
+    const message = editInput.value.trim();
+    if (!message) {
+      if (editMessage) editMessage.textContent = 'The edited message cannot be empty.';
+      return;
+    }
+    if (message === editTarget.text.trim()) {
+      editDialog.close();
+      return;
+    }
+    const target = editTarget;
+    editTarget = null;
+    editDialog.close();
+    generateVariant('edit', target, { message, provider: currentProvider, model: currentModel });
+  });
+
+  alternateCancel?.addEventListener('click', () => alternateDialog?.close());
+  alternateProvider?.addEventListener('change', () => {
+    const route = providerCatalog[alternateProvider.value];
+    const pinned = pinnedHosts.find((host) => host.provider === alternateProvider.value);
+    renderAlternateModelOptions(alternateProvider.value, pinned?.model || route?.models?.[0]?.id || '');
+  });
+  alternateModel?.addEventListener('change', () => {
+    if (alternateSubmit) alternateSubmit.disabled = !alternateModel.value;
+  });
+  alternateForm?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!alternateTarget || !alternateProvider?.value || !alternateModel?.value) return;
+    const target = alternateTarget;
+    const provider = alternateProvider.value;
+    const model = alternateModel.value;
+    alternateTarget = null;
+    alternateDialog.close();
+    generateVariant('regenerate', target, { provider, model });
   });
 
   routeButton?.addEventListener('click', () => {
