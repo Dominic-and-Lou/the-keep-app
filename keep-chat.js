@@ -18,6 +18,21 @@
   const statusDot = document.getElementById('keep-chat-status-dot');
   const statusCopy = document.getElementById('keep-chat-status-copy');
   const modelCopy = document.getElementById('keep-chat-model');
+  const renameButton = document.getElementById('keep-room-rename');
+  const renameDialog = document.getElementById('keep-room-rename-dialog');
+  const renameForm = document.getElementById('keep-room-rename-form');
+  const renameInput = document.getElementById('keep-room-rename-input');
+  const renameMessage = document.getElementById('keep-room-rename-message');
+  const renameCancel = document.getElementById('keep-room-rename-cancel');
+  const routeButton = document.getElementById('keep-chat-route-open');
+  const routeDialog = document.getElementById('keep-chat-route-dialog');
+  const routeForm = document.getElementById('keep-chat-route-form');
+  const providerSelect = document.getElementById('keep-chat-provider');
+  const modelSelect = document.getElementById('keep-chat-model-select');
+  const routeHint = document.getElementById('keep-chat-route-hint');
+  const routeMessage = document.getElementById('keep-chat-route-message');
+  const routeSave = document.getElementById('keep-chat-route-save');
+  const routeCancel = document.getElementById('keep-chat-route-cancel');
   const hearthDot = document.getElementById('hearth-openai-status');
   const hearthLabel = document.getElementById('hearth-openai-label');
   const housekeepingState = document.getElementById('housekeeping-openai-state');
@@ -27,7 +42,10 @@
   let state = freshState();
   let connected = false;
   let sending = false;
+  let currentProvider = 'openai';
   let currentModel = '';
+  let providerCatalog = {};
+  let providerStatusReady = false;
   let persistenceReady = Promise.resolve(false);
   let rooms = [];
   let activeRoom = null;
@@ -135,21 +153,42 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }
 
-  function setConnected(isConnected, model = '') {
-    connected = isConnected;
-    currentModel = model || currentModel;
-    statusDot.className = `status ${isConnected ? 'local' : 'waiting'}`;
-    statusCopy.textContent = isConnected ? 'The portable passage is open' : 'The portable passage needs its key';
-    updateRuntimeChrome();
-    input.disabled = !isConnected;
-    send.disabled = !isConnected;
+  function providerLabel(provider = currentProvider) {
+    return providerCatalog[provider]?.label || (provider === 'openrouter' ? 'OpenRouter' : 'OpenAI');
+  }
 
-    if (hearthDot) hearthDot.className = `status ${isConnected ? 'local' : 'waiting'}`;
-    if (hearthLabel) hearthLabel.textContent = isConnected ? 'Portable passage open' : 'Key needed';
+  function updateConnectionForRoute() {
+    const route = providerCatalog[currentProvider];
+    connected = Boolean(providerStatusReady && route?.configured);
+    const label = providerLabel();
+    statusDot.className = `status ${connected ? 'local' : 'waiting'}`;
+    statusCopy.textContent = connected ? `${label} passage open` : `${label} needs its key`;
+    updateRuntimeChrome();
+    input.disabled = !connected;
+    send.disabled = !connected;
+    if (renameButton) renameButton.disabled = !state.persistent || !activeRoom;
+    if (routeButton) routeButton.disabled = !state.persistent || !activeRoom || !providerStatusReady;
+
+    if (hearthDot) hearthDot.className = `status ${connected ? 'local' : 'waiting'}`;
+    if (hearthLabel) hearthLabel.textContent = connected ? `${label} passage open` : `${label} key needed`;
     if (housekeepingState) {
-      housekeepingState.className = `setting-state ${isConnected ? 'local' : 'waiting'}`;
-      housekeepingState.textContent = isConnected ? 'Conversation connected' : 'Not connected';
+      housekeepingState.className = `setting-state ${connected ? 'local' : 'waiting'}`;
+      housekeepingState.textContent = connected ? `${label} connected` : `${label} not connected`;
     }
+  }
+
+  function setProviderCatalog(status = {}) {
+    providerCatalog = Object.fromEntries((status.providers || []).map((provider) => [provider.id, provider]));
+    if (!providerCatalog.openai) {
+      providerCatalog.openai = {
+        id: 'openai', label: 'OpenAI', configured: Boolean(status.openai),
+        models: status.model ? [{ id: status.model, name: status.model }] : [],
+      };
+    }
+    providerStatusReady = true;
+    if (!currentModel) currentModel = providerCatalog[currentProvider]?.models?.[0]?.id || status.model || '';
+    syncRouteControls();
+    updateConnectionForRoute();
   }
 
   function formatRoomDate(value) {
@@ -161,11 +200,17 @@
 
   function applyRoomChrome(room) {
     activeRoom = room;
+    if (room) {
+      currentProvider = room.provider || 'openai';
+      currentModel = room.model || providerCatalog[currentProvider]?.models?.[0]?.id || currentModel;
+    }
     if (roomTitle) roomTitle.textContent = room?.title || 'New room';
     if (roomKind) {
       roomKind.textContent = room?.room_kind === 'host_test' ? 'Host test' : 'Ordinary room';
       roomKind.classList.toggle('host-test', room?.room_kind === 'host_test');
     }
+    syncRouteControls();
+    updateConnectionForRoute();
   }
 
   function renderRoomList() {
@@ -187,7 +232,7 @@
       const title = document.createElement('strong');
       title.textContent = room.title || 'Untitled room';
       const meta = document.createElement('small');
-      meta.textContent = `${room.provider || 'provider awaiting'} · ${formatRoomDate(room.last_message_at || room.updated_at)}`;
+      meta.textContent = `${providerLabel(room.provider)} · ${formatRoomDate(room.last_message_at || room.updated_at)}`;
       button.append(title, meta);
       button.addEventListener('click', () => switchRoom(room.id));
       roomList.append(button);
@@ -211,8 +256,9 @@
     const oriented = Array.isArray(state.orientation?.documents) && state.orientation.documents.length > 0;
     const durable = state.persistent ? 'durable room' : 'local room';
     modelCopy.textContent = currentModel
-      ? `${currentModel} · ${durable} · ${version ? `runtime v${version}` : 'runtime awaiting'} · ${oriented ? 'oriented' : 'orientation awaiting'}`
+      ? `${providerLabel()} · ${currentModel} · ${durable} · ${version ? `runtime v${version}` : 'runtime awaiting'} · ${oriented ? 'oriented' : 'orientation awaiting'}`
       : '';
+    if (routeButton) routeButton.textContent = currentModel ? `${providerLabel()} · ${currentModel}` : 'Choose route';
     if (version && oriented) {
       const versions = state.orientation.documents.map((document) => `${document.key} v${document.version}`).join(' · ');
       setNote(`${state.persistent ? 'Saved room' : 'Local room'} · Runtime v${version} · ${versions} · Cloudbrain ${state.orientation.asOf}.`);
@@ -279,6 +325,8 @@
     input.disabled = value || !connected;
     send.disabled = value || !connected;
     send.textContent = value ? 'Listening…' : 'Send';
+    if (renameButton) renameButton.disabled = value || !state.persistent || !activeRoom;
+    if (routeButton) routeButton.disabled = value || !state.persistent || !activeRoom || !providerStatusReady;
   }
 
   function setNote(message, isError = false) {
@@ -297,8 +345,8 @@
 
   function roomFields() {
     return {
-      provider: 'openai',
-      model: currentModel || 'gpt-5.6-sol',
+      provider: currentProvider,
+      model: currentModel || providerCatalog[currentProvider]?.models?.[0]?.id || 'gpt-5.6-sol',
       runtime_instruction_id: state.runtime?.id || null,
       runtime_instruction_version: state.runtime?.version || null,
       core_document_versions: coreVersions(),
@@ -317,7 +365,7 @@
       speaker: message.role,
       content: message.text,
       status: 'complete',
-      provider: message.role === 'dominic' ? 'openai' : null,
+      provider: message.role === 'dominic' ? currentProvider : null,
       model: message.role === 'dominic' ? (currentModel || 'gpt-5.6-sol') : null,
       provider_response_id: message.providerResponseId || (isLastAssistant ? state.previousResponseId || null : null),
       provenance: state.persistent
@@ -346,7 +394,7 @@
           runtime_version: state.runtime?.version || null,
           oriented_at: state.orientation?.orientedAt || null,
         },
-        provider_state: { provider: 'openai', model: currentModel || 'gpt-5.6-sol' },
+        provider_state: { provider: currentProvider, model: currentModel || 'gpt-5.6-sol' },
       },
       prefer: 'resolution=merge-duplicates,return=minimal',
     });
@@ -547,7 +595,7 @@
         assistantMessageId = event.messageId || assistantMessageId;
         responseId = event.responseId || responseId;
       }
-      if (event.type === 'error') throw new Error(event.message || 'OpenAI stream error');
+      if (event.type === 'error') throw new Error(event.message || 'Provider stream error');
     };
 
     while (true) {
@@ -618,6 +666,160 @@
     }
   }
 
+  function modelOptionLabel(model) {
+    const name = model.name && model.name !== model.id ? `${model.name} · ${model.id}` : model.id;
+    const detail = [model.free ? 'free' : '', model.context ? `${Math.round(model.context / 1000)}k context` : ''].filter(Boolean).join(' · ');
+    return detail ? `${name} — ${detail}` : name;
+  }
+
+  function renderModelOptions(providerId, selectedModel = '') {
+    if (!modelSelect) return;
+    const route = providerCatalog[providerId];
+    const models = [...(route?.models || [])];
+    if (selectedModel && !models.some((model) => model.id === selectedModel)) {
+      models.unshift({ id: selectedModel, name: selectedModel });
+    }
+    modelSelect.replaceChildren();
+    if (!models.length) {
+      const option = document.createElement('option');
+      option.value = '';
+      option.textContent = route?.configured ? 'No models returned' : 'Provider key needed';
+      modelSelect.append(option);
+    } else {
+      models.forEach((model) => {
+        const option = document.createElement('option');
+        option.value = model.id;
+        option.textContent = modelOptionLabel(model);
+        modelSelect.append(option);
+      });
+    }
+    modelSelect.value = selectedModel && [...modelSelect.options].some((option) => option.value === selectedModel)
+      ? selectedModel
+      : models[0]?.id || '';
+    modelSelect.disabled = !route?.configured || !models.length;
+    if (routeHint) {
+      routeHint.textContent = route?.configured
+        ? `${route.label} is connected. The selected route is saved to this room.`
+        : `${route?.label || 'This provider'} needs its server-side key before it can carry a conversation.`;
+    }
+    if (routeSave) routeSave.disabled = !route?.configured || !modelSelect.value;
+  }
+
+  function syncRouteControls(providerId = currentProvider, selectedModel = currentModel) {
+    if (!providerSelect || !modelSelect) return;
+    const routes = Object.values(providerCatalog);
+    providerSelect.replaceChildren();
+    routes.forEach((route) => {
+      const option = document.createElement('option');
+      option.value = route.id;
+      option.textContent = route.configured ? route.label : `${route.label} — key needed`;
+      option.disabled = !route.configured && route.id !== providerId;
+      providerSelect.append(option);
+    });
+    if (!routes.some((route) => route.id === providerId)) {
+      const option = document.createElement('option');
+      option.value = providerId;
+      option.textContent = providerLabel(providerId);
+      providerSelect.append(option);
+    }
+    providerSelect.value = providerId;
+    renderModelOptions(providerId, selectedModel);
+    if (routeButton) routeButton.textContent = currentModel ? `${providerLabel()} · ${currentModel}` : 'Choose route';
+  }
+
+  renameButton?.addEventListener('click', () => {
+    if (!activeRoom || !state.persistent || !renameDialog || !renameInput) return;
+    renameInput.value = activeRoom.title || '';
+    if (renameMessage) renameMessage.textContent = '';
+    renameDialog.showModal();
+    renameInput.focus();
+    renameInput.select();
+  });
+
+  renameCancel?.addEventListener('click', () => renameDialog?.close());
+  renameForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!activeRoom || !state.persistent || !renameInput) return;
+    const title = renameInput.value.trim().replace(/\s+/g, ' ');
+    if (!title) {
+      if (renameMessage) renameMessage.textContent = 'The room needs a name.';
+      return;
+    }
+    const submit = renameForm.querySelector('button[type="submit"]');
+    if (submit) submit.disabled = true;
+    try {
+      const rows = await rest('keep_rooms', {
+        method: 'PATCH', query: { id: `eq.${activeRoom.id}` }, body: { title },
+        prefer: 'return=representation',
+      });
+      const renamed = rows?.[0] || { ...activeRoom, title };
+      rooms = rooms.map((room) => room.id === renamed.id ? { ...room, ...renamed } : room);
+      applyRoomChrome(renamed);
+      renderRoomList();
+      renameDialog.close();
+      setNote(`This room is now called “${title}”.`);
+    } catch (error) {
+      if (renameMessage) renameMessage.textContent = error.message || 'The room name could not be saved.';
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  });
+
+  routeButton?.addEventListener('click', () => {
+    if (!activeRoom || !state.persistent || !routeDialog) return;
+    if (routeMessage) routeMessage.textContent = '';
+    syncRouteControls();
+    routeDialog.showModal();
+  });
+
+  routeCancel?.addEventListener('click', () => routeDialog?.close());
+  providerSelect?.addEventListener('change', () => {
+    const route = providerCatalog[providerSelect.value];
+    renderModelOptions(providerSelect.value, route?.models?.[0]?.id || '');
+  });
+
+  routeForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!activeRoom || !state.persistent || !providerSelect || !modelSelect) return;
+    const provider = providerSelect.value;
+    const model = modelSelect.value;
+    const route = providerCatalog[provider];
+    if (!route?.configured || !model) {
+      if (routeMessage) routeMessage.textContent = `${route?.label || 'That provider'} is not connected yet.`;
+      return;
+    }
+    if (provider === currentProvider && model === currentModel) {
+      routeDialog.close();
+      return;
+    }
+    if (routeSave) routeSave.disabled = true;
+    try {
+      const rows = await rest('keep_rooms', {
+        method: 'PATCH', query: { id: `eq.${activeRoom.id}` }, body: { provider, model },
+        prefer: 'return=representation',
+      });
+      await rest('keep_room_state', {
+        method: 'PATCH', query: { room_id: `eq.${activeRoom.id}` },
+        body: { previous_provider_response_id: null, provider_state: { provider, model, passage: 'supabase-edge' } },
+        prefer: 'return=minimal',
+      });
+      state.previousResponseId = '';
+      currentProvider = provider;
+      currentModel = model;
+      const changed = rows?.[0] || { ...activeRoom, provider, model };
+      rooms = rooms.map((room) => room.id === changed.id ? { ...room, ...changed } : room);
+      applyRoomChrome(changed);
+      saveState();
+      renderRoomList();
+      routeDialog.close();
+      setNote(`${providerLabel()} · ${model} is now carrying this room. The transcript stays intact.`);
+    } catch (error) {
+      if (routeMessage) routeMessage.textContent = error.message || 'The provider route could not be saved.';
+    } finally {
+      if (routeSave) routeSave.disabled = false;
+    }
+  });
+
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const message = input.value.trim();
@@ -666,6 +868,10 @@
   persistenceReady = ensurePersistentRoom();
   passage()
     .then((response) => response.ok ? response.json() : Promise.reject(new Error('Status unavailable')))
-    .then((status) => setConnected(Boolean(status.openai), status.model || ''))
-    .catch(() => setConnected(false));
+    .then((status) => setProviderCatalog(status))
+    .catch(() => {
+      providerStatusReady = true;
+      providerCatalog = {};
+      updateConnectionForRoute();
+    });
 })();
