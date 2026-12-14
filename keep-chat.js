@@ -1634,7 +1634,15 @@
     sendMessage(message);
   });
 
+  // Let mobile keyboards edit multiline drafts. Only the Send button submits there.
+  const touchComposer = window.matchMedia('(pointer: coarse)').matches
+    || navigator.userAgentData?.mobile === true
+    || /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  input.setAttribute('enterkeyhint', touchComposer ? 'enter' : 'send');
+
   input.addEventListener('keydown', (event) => {
+    if (touchComposer || event.isComposing || event.keyCode === 229 || event.defaultPrevented) return;
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       form.requestSubmit();
