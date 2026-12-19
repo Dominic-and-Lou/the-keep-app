@@ -174,8 +174,22 @@
     const base={user_id:s.user.id,owner:document.getElementById('ab-owner').value,title:document.getElementById('ab-title').value.trim(),category:document.getElementById('ab-cat').value,starts_at:start.toISOString(),ends_at:end.toISOString(),attention_mode:document.getElementById('ab-att').value,notes:document.getElementById('ab-notes').value.trim()||null,status:document.getElementById('ab-status').value};
     try{
       const repeat=document.getElementById('ab-repeat').value;
-      const makeSeries=repeat==='weekly'&&!old?.recurrence_series_id;
-      if(makeSeries){
+      const editingSeries=Boolean(editingSeriesId);
+      const makeSeries=repeat==='weekly'&&!old?.recurrence_series_id&&!editingSeries;
+      if(editingSeries){
+        const oldSeries=[...seriesRowsCache];
+        await rest('almanac_blocks',{method:'DELETE',q:{user_id:'eq.'+s.user.id,recurrence_series_id:'eq.'+editingSeriesId},prefer:'return=minimal'});
+        if(repeat==='weekly'){
+          const rows=weeklyRows(base,start,end,editingSeriesId);
+          if(rows.length)await rest('almanac_blocks',{method:'POST',prefer:'return=minimal',body:rows});
+        }else{
+          await rest('almanac_blocks',{method:'POST',prefer:'return=minimal',body:{...base,source:'manual',recurrence_series_id:null,recurrence_rule:null}});
+        }
+        for(const item of oldSeries){
+          if(item.category==='home_ed'&&item.status==='done')await reconcile(ymd(new Date(item.starts_at)));
+        }
+        editingSeriesId=null;seriesRowsCache=[];
+      }else if(makeSeries){
         const seriesId=crypto.randomUUID();
         const rows=weeklyRows(base,start,end,seriesId);
         if(id){
