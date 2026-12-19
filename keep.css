@@ -601,3 +601,15 @@ footer { display: flex; align-items: center; justify-content: center; gap: 16px;
 .almanac-full-meta{display:flex;gap:7px;font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted,#aab3bc)}
 .almanac-full-actions{display:flex;gap:6px;align-items:flex-start;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto}
 @media(max-width:650px){.almanac-full-item{flex-direction:column}.almanac-full-actions{justify-content:flex-start}.almanac-jump{width:100%;justify-content:space-between}.almanac-jump input{width:auto;flex:1}}
+
+
+/* Week view uses the full width; quick-capture cards sit underneath. */
+.almanac-layout.week-stacked{grid-template-columns:1fr}
+.almanac-layout.week-stacked .almanac-side{
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  align-items:start
+}
+.almanac-layout.week-stacked .almanac-side .compact{grid-column:auto}
+@media(max-width:900px){
+  .almanac-layout.week-stacked .almanac-side{grid-template-columns:1fr}
+}
