@@ -819,3 +819,5 @@ footer { display: flex; align-items: center; justify-content: center; gap: 16px;
   overflow:hidden;
   text-overflow:ellipsis
 }
+
+.cat-activity{background:rgba(63,82,65,.96)!important}
