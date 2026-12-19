@@ -802,3 +802,20 @@ footer { display: flex; align-items: center; justify-content: center; gap: 16px;
 @media(max-width:780px){
   .almanac-marker span{font-size:.6rem}
 }
+
+
+.almanac-block.is-short{
+  padding:1px 4px;
+  min-height:12px
+}
+.almanac-block.is-short>span,
+.almanac-block.is-short>small{
+  display:none
+}
+.almanac-block.is-short>strong{
+  font-size:.58rem;
+  line-height:1;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis
+}
