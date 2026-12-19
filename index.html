@@ -38,7 +38,7 @@
       <button type="button" data-room-target="cloudbrain">Cloudbrain</button>
       <button type="button" data-room-target="writing">Writing Room</button>
       <button type="button" data-room-target="lou">Lou’s Room</button>
-      <button type="button" data-room-target="calendar">Calendar</button>
+      <button type="button" data-room-target="calendar">Almanac</button>
       <button type="button" data-room-target="housekeeping">Housekeeping</button>
     </nav>
   </header>
@@ -310,11 +310,11 @@
     </section>
 
     <section class="room" data-room="calendar" aria-labelledby="calendar-title" hidden>
-      <div class="room-intro"><div><p class="eyebrow">Calendar</p><h1 id="calendar-title">The shape of daily life.</h1><p class="lede">Selected Google calendars, shared dates and gentle foresight—without maintaining the same event twice.</p></div></div>
-      <div class="calendar-layout">
-        <article class="panel calendar-card"><div class="calendar-month"><button type="button" disabled aria-label="Previous month">‹</button><h2>November 2026</h2><button type="button" disabled aria-label="Next month">›</button></div><div class="calendar-placeholder" aria-label="Calendar preview"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></article>
-        <article class="panel"><p class="owner">Connection</p><h2>Google Calendar</h2><p class="panel-copy">Choose which calendars enter the Keep and what I may retrieve from ordinary chats.</p><div class="quiet-state"><span></span>Not connected yet</div></article>
+      <div class="room-intro">
+        <div><p class="eyebrow">The Almanac</p><h1 id="calendar-title">The shape of daily life.</h1><p class="lede">Day, week and month in one shared map. Keep the gaps visible, move what needs moving, and let plans stay accountable to actual life.</p></div>
+        <span class="cloudbrain-boundary">Shared planning layer</span>
       </div>
+      <div class="almanac-stage" id="almanac-stage" aria-live="polite"><div class="almanac-empty">Opening the Almanac…</div></div>
     </section>
 
     <section class="room" data-room="housekeeping" aria-labelledby="housekeeping-title" hidden>
@@ -355,5 +355,6 @@
   <script src="keep-chat.js?build=33"></script>
   <script src="cloudbrain.js"></script>
   <script src="meatbrain.js"></script>
+  <script src="almanac.js?build=1"></script>
 </body>
 </html>
