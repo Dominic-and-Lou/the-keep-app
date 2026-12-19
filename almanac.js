@@ -71,11 +71,15 @@
       '</form></dialog>'
     ].join('');
     const inboxDialog='<dialog class="keep-dialog" id="almanac-inbox-dialog"><form method="dialog" class="keep-dialog-inner" id="almanac-inbox-form"><p class="owner" id="ai-label">Notebook</p><h2 id="ai-heading">Keep a thought</h2><input type="hidden" id="ai-id"><input type="hidden" id="ai-bucket"><label>Title<input id="ai-title" required maxlength="200"></label><label>Owner<select id="ai-owner"><option value="lou">Lou</option><option value="dominic">Dominic</option><option value="shared">Shared</option></select></label><label>Notes<textarea id="ai-notes"></textarea></label><p class="form-message" id="ai-msg"></p><div class="dialog-actions"><button type="button" class="quiet-button" data-close-ai>Cancel</button><button type="submit" class="crimson-button">Keep it</button></div></form></dialog>';
-    document.body.insertAdjacentHTML('beforeend',blockDialog+inboxDialog);
+    const markerDialog='<dialog class="keep-dialog" id="almanac-marker-dialog"><form method="dialog" class="keep-dialog-inner" id="almanac-marker-form"><p class="owner">Date marker</p><h2 id="am-heading">Mark the day</h2><input type="hidden" id="am-id"><label>Title<input id="am-title" required maxlength="180"></label><div class="almanac-form-row"><label>Date<input id="am-date" type="date" required></label><label>Time <small>(optional)</small><input id="am-time" type="time"></label></div><div class="almanac-form-row"><label>Owner<select id="am-owner"><option value="lou">Lou</option><option value="dominic">Dominic</option><option value="shared">Shared</option></select></label><label>Type<select id="am-type"><option value="deadline">Deadline</option><option value="birthday">Birthday</option><option value="anniversary">Anniversary</option><option value="reminder">Reminder</option><option value="milestone">Milestone</option><option value="other">Other</option></select></label></div><label>Notes<textarea id="am-notes"></textarea></label><p class="form-message" id="am-msg"></p><div class="dialog-actions"><button type="button" class="quiet-button" id="am-archive" hidden>Archive</button><button type="button" class="quiet-button" data-close-am>Cancel</button><button type="submit" class="crimson-button">Save marker</button></div></form></dialog>';
+    document.body.insertAdjacentHTML('beforeend',blockDialog+inboxDialog+markerDialog);
     document.querySelector('[data-close-ab]').onclick=()=>document.getElementById('almanac-block-dialog').close();
     document.querySelector('[data-close-ai]').onclick=()=>document.getElementById('almanac-inbox-dialog').close();
+    document.querySelector('[data-close-am]').onclick=()=>document.getElementById('almanac-marker-dialog').close();
     document.getElementById('almanac-block-form').addEventListener('submit',saveBlock);
     document.getElementById('almanac-inbox-form').addEventListener('submit',saveInbox);
+    document.getElementById('almanac-marker-form').addEventListener('submit',saveMarker);
+    document.getElementById('am-archive').addEventListener('click',archiveMarker);
     document.getElementById('ab-start').addEventListener('change',()=>{
       const startInput=document.getElementById('ab-start'),endInput=document.getElementById('ab-end'),next=new Date(startInput.value),currentEnd=new Date(endInput.value);
       if(Number.isNaN(next.getTime()))return;
@@ -220,10 +224,52 @@
       await load();
     }catch(error){message.textContent=error.message||error}
   }
+  function openMarker(marker=null){
+    ensureDialogs();
+    document.getElementById('am-id').value=marker?.id||'';
+    document.getElementById('am-heading').textContent=marker?'Edit marker':'Mark the day';
+    document.getElementById('am-title').value=marker?.title||'';
+    document.getElementById('am-date').value=marker?.marker_date||ymd(anchor);
+    document.getElementById('am-time').value=marker?.marker_time?String(marker.marker_time).slice(0,5):'';
+    document.getElementById('am-owner').value=marker?.owner||'shared';
+    document.getElementById('am-type').value=marker?.marker_type||'reminder';
+    document.getElementById('am-notes').value=marker?.notes||'';
+    document.getElementById('am-msg').textContent='';
+    document.getElementById('am-archive').hidden=!marker;
+    document.getElementById('almanac-marker-dialog').showModal();
+  }
+  async function saveMarker(event){
+    event.preventDefault();
+    const s=read(),id=document.getElementById('am-id').value;
+    const payload={
+      user_id:s.user.id,
+      owner:document.getElementById('am-owner').value,
+      title:document.getElementById('am-title').value.trim(),
+      marker_date:document.getElementById('am-date').value,
+      marker_time:document.getElementById('am-time').value||null,
+      marker_type:document.getElementById('am-type').value,
+      notes:document.getElementById('am-notes').value.trim()||null,
+      status:'active'
+    };
+    try{
+      if(id)await rest('almanac_markers',{method:'PATCH',q:{id:'eq.'+id,user_id:'eq.'+s.user.id},prefer:'return=minimal',body:payload});
+      else await rest('almanac_markers',{method:'POST',prefer:'return=minimal',body:payload});
+      document.getElementById('almanac-marker-dialog').close();
+      await load();
+    }catch(error){document.getElementById('am-msg').textContent=error.message||error}
+  }
+  async function archiveMarker(){
+    const s=read(),id=document.getElementById('am-id').value;if(!id)return;
+    try{
+      await rest('almanac_markers',{method:'PATCH',q:{id:'eq.'+id,user_id:'eq.'+s.user.id},prefer:'return=minimal',body:{status:'archived'}});
+      document.getElementById('almanac-marker-dialog').close();
+      await load();
+    }catch(error){document.getElementById('am-msg').textContent=error.message||error}
+  }
   function openInbox(bucket,row=null){ensureDialogs();document.getElementById('ai-id').value=row?.id||'';document.getElementById('ai-bucket').value=bucket;document.getElementById('ai-label').textContent=bucket==='return'?'Returns':'Notebook';document.getElementById('ai-heading').textContent=row?'Edit this item':'Keep a thought';document.getElementById('ai-title').value=row?.title||'';document.getElementById('ai-notes').value=row?.notes||'';document.getElementById('ai-owner').value=row?.owner||'shared';document.getElementById('ai-msg').textContent='';document.getElementById('almanac-inbox-dialog').showModal()}
   async function saveInbox(ev){ev.preventDefault();const s=read(),id=document.getElementById('ai-id').value,p={user_id:s.user.id,bucket:document.getElementById('ai-bucket').value,owner:document.getElementById('ai-owner').value,title:document.getElementById('ai-title').value.trim(),notes:document.getElementById('ai-notes').value.trim()||null,status:'active'};try{if(id)await rest('almanac_inbox',{method:'PATCH',q:{id:'eq.'+id,user_id:'eq.'+s.user.id},prefer:'return=minimal',body:p});else await rest('almanac_inbox',{method:'POST',prefer:'return=minimal',body:p});document.getElementById('almanac-inbox-dialog').close();load()}catch(e){document.getElementById('ai-msg').textContent=e.message||e}}
   async function patchInbox(id,p){const s=read();await rest('almanac_inbox',{method:'PATCH',q:{id:'eq.'+id,user_id:'eq.'+s.user.id},prefer:'return=minimal',body:p});load()}
-  function bind(){stage.querySelectorAll('[data-view]').forEach(x=>x.onclick=()=>{inboxView=null;view=x.dataset.view;load()});stage.querySelectorAll('[data-nav]').forEach(x=>x.onclick=()=>{const n=Number(x.dataset.nav);if(view==='month'){anchor=new Date(anchor);anchor.setMonth(anchor.getMonth()+n)}else anchor=add(anchor,n*(view==='week'?7:1));load()});stage.querySelector('[data-today]')?.addEventListener('click',()=>{inboxView=null;anchor=new Date();load()});stage.querySelector('[data-jump]')?.addEventListener('change',e=>{if(!e.target.value)return;inboxView=null;anchor=new Date(e.target.value+'T12:00:00');load()});stage.querySelector('[data-add-block]')?.addEventListener('click',()=>openBlock());stage.querySelectorAll('[data-day]').forEach(x=>x.onclick=()=>{inboxView=null;anchor=new Date(x.dataset.day+'T12:00:00');view='day';load()});stage.querySelectorAll('[data-block]').forEach(x=>x.onclick=()=>openBlock(blocks.find(b=>b.id===x.dataset.block)));stage.querySelectorAll('[data-open-inbox]').forEach(x=>x.onclick=()=>{inboxView=x.dataset.openInbox;render()});stage.querySelector('[data-back-calendar]')?.addEventListener('click',()=>{inboxView=null;render()});stage.querySelectorAll('[data-add-inbox]').forEach(x=>x.onclick=()=>openInbox(x.dataset.addInbox));stage.querySelectorAll('[data-edit-inbox]').forEach(x=>x.onclick=()=>{const r=inbox.find(i=>i.id===x.dataset.editInbox);if(r)openInbox(r.bucket,r)});stage.querySelectorAll('[data-promote]').forEach(x=>x.onclick=()=>patchInbox(x.dataset.promote,{bucket:'return'}));stage.querySelectorAll('[data-done]').forEach(x=>x.onclick=()=>patchInbox(x.dataset.done,{status:'done'}));stage.querySelectorAll('[data-archive]').forEach(x=>x.onclick=()=>patchInbox(x.dataset.archive,{status:'archived'}));stage.querySelectorAll('[data-plan]').forEach(x=>x.onclick=()=>{const r=inbox.find(i=>i.id===x.dataset.plan);if(r)openBlock(null,{id:r.id,title:r.title,notes:r.notes,owner:r.owner})});const search=stage.querySelector('[data-inbox-search]'),owner=stage.querySelector('[data-inbox-owner]');if(search&&owner){search.addEventListener('input',()=>filterFullInbox(search.value,owner.value));owner.addEventListener('change',()=>filterFullInbox(search.value,owner.value))}}
+  function bind(){stage.querySelectorAll('[data-view]').forEach(x=>x.onclick=()=>{inboxView=null;view=x.dataset.view;load()});stage.querySelectorAll('[data-nav]').forEach(x=>x.onclick=()=>{const n=Number(x.dataset.nav);if(view==='month'){anchor=new Date(anchor);anchor.setMonth(anchor.getMonth()+n)}else anchor=add(anchor,n*(view==='week'?7:1));load()});stage.querySelector('[data-today]')?.addEventListener('click',()=>{inboxView=null;anchor=new Date();load()});stage.querySelector('[data-jump]')?.addEventListener('change',e=>{if(!e.target.value)return;inboxView=null;anchor=new Date(e.target.value+'T12:00:00');load()});stage.querySelector('[data-add-marker]')?.addEventListener('click',()=>openMarker());stage.querySelector('[data-add-block]')?.addEventListener('click',()=>openBlock());stage.querySelectorAll('[data-marker]').forEach(x=>x.onclick=e=>{e.stopPropagation();const m=markers.find(v=>v.id===x.dataset.marker);if(m)openMarker(m)});stage.querySelectorAll('[data-day]').forEach(x=>x.onclick=()=>{inboxView=null;anchor=new Date(x.dataset.day+'T12:00:00');view='day';load()});stage.querySelectorAll('[data-block]').forEach(x=>x.onclick=()=>openBlock(blocks.find(b=>b.id===x.dataset.block)));stage.querySelectorAll('[data-open-inbox]').forEach(x=>x.onclick=()=>{inboxView=x.dataset.openInbox;render()});stage.querySelector('[data-back-calendar]')?.addEventListener('click',()=>{inboxView=null;render()});stage.querySelectorAll('[data-add-inbox]').forEach(x=>x.onclick=()=>openInbox(x.dataset.addInbox));stage.querySelectorAll('[data-edit-inbox]').forEach(x=>x.onclick=()=>{const r=inbox.find(i=>i.id===x.dataset.editInbox);if(r)openInbox(r.bucket,r)});stage.querySelectorAll('[data-promote]').forEach(x=>x.onclick=()=>patchInbox(x.dataset.promote,{bucket:'return'}));stage.querySelectorAll('[data-done]').forEach(x=>x.onclick=()=>patchInbox(x.dataset.done,{status:'done'}));stage.querySelectorAll('[data-archive]').forEach(x=>x.onclick=()=>patchInbox(x.dataset.archive,{status:'archived'}));stage.querySelectorAll('[data-plan]').forEach(x=>x.onclick=()=>{const r=inbox.find(i=>i.id===x.dataset.plan);if(r)openBlock(null,{id:r.id,title:r.title,notes:r.notes,owner:r.owner})});const search=stage.querySelector('[data-inbox-search]'),owner=stage.querySelector('[data-inbox-owner]');if(search&&owner){search.addEventListener('input',()=>filterFullInbox(search.value,owner.value));owner.addEventListener('change',()=>filterFullInbox(search.value,owner.value))}}
   document.querySelector('[data-room-target="calendar"]')?.addEventListener('click',load);
   window.addEventListener('keep:session-updated',()=>{if(document.querySelector('[data-room="calendar"]')?.classList.contains('is-active'))load()});
   ensureDialogs();
