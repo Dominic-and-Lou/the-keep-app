@@ -1,7 +1,7 @@
 (() => {
   const SKEY='keep_cloudbrain_session', BASE='https://iwaovvkmrphczsrsugmj.supabase.co', KEY='sb_publishable_fGQCbZeORxrET5V6oSwIMg_HJNflUDw';
   const stage=document.getElementById('almanac-stage'); if(!stage)return;
-  let view='week', anchor=new Date(), blocks=[], inbox=[], attendance=[], busy=false, inboxView=null, blockStartMemory=null;
+  let view='week', anchor=new Date(), blocks=[], inbox=[], attendance=[], busy=false, inboxView=null, blockStartMemory=null, editingSeriesId=null, seriesRowsCache=[];
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const pad=n=>String(n).padStart(2,'0');
   const ymd=d=>{d=new Date(d);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
@@ -50,18 +50,18 @@
       '<input type="hidden" id="ab-id"><input type="hidden" id="ab-inbox">',
       '<label>Title<input id="ab-title" required maxlength="160"></label>',
       '<div class="almanac-form-row"><label>Owner<select id="ab-owner"><option value="lou">Lou</option><option value="dominic">Dominic</option><option value="shared">Shared</option></select></label>',
-      '<label>Category<select id="ab-cat"><option value="home_ed">Home ed</option><option value="study">Study</option><option value="creative">Creative</option><option value="relationship">Us</option><option value="social">Social</option><option value="household">Household</option><option value="admin">Admin</option><option value="health">Health</option><option value="rest">Rest</option><option value="appointment">Appointment</option><option value="other">Other</option></select></label></div>',
+      '<label>Category<select id="ab-cat"><option value="home_ed">Home ed</option><option value="study">Study</option><option value="creative">Creative</option><option value="relationship">Us</option><option value="social">Social</option><option value="household">Household</option><option value="admin">Admin</option><option value="health">Health</option><option value="rest">Rest</option><option value="appointment">Appointment</option><option value="autonomous">Autonomous</option><option value="other">Other</option></select></label></div>',
       '<div class="almanac-form-row"><label>Starts<input id="ab-start" type="datetime-local" required></label><label>Ends<input id="ab-end" type="datetime-local" required></label></div>',
       '<label>Attention<select id="ab-att"><option value="none">No marker</option><option value="light">◇ Light</option><option value="interruptible">↔ Interruptible</option><option value="protected">◆ Protected</option></select></label>',
       '<label>Notes<textarea id="ab-notes"></textarea></label>',
       '<label>Status<select id="ab-status"><option value="planned">Planned</option><option value="done">Done</option><option value="cancelled">Cancelled</option><option value="missed">Unaccounted for</option></select></label>',
       '<label>Repeat<select id="ab-repeat"><option value="none">Does not repeat</option><option value="weekly">Weekly</option></select></label>',
       '<div class="almanac-repeat-options" id="ab-repeat-options" hidden>',
-      '<div class="almanac-repeat-days"><label><input type="checkbox" value="1">Mon</label><label><input type="checkbox" value="2">Tue</label><label><input type="checkbox" value="3">Wed</label><label><input type="checkbox" value="4">Thu</label><label><input type="checkbox" value="5">Fri</label><label><input type="checkbox" value="6">Sat</label><label><input type="checkbox" value="0">Sun</label></div>',
+      '<div class="almanac-repeat-days"><label><input type="checkbox" value="1"><span>Mon</span></label><label><input type="checkbox" value="2"><span>Tue</span></label><label><input type="checkbox" value="3"><span>Wed</span></label><label><input type="checkbox" value="4"><span>Thu</span></label><label><input type="checkbox" value="5"><span>Fri</span></label><label><input type="checkbox" value="6"><span>Sat</span></label><label><input type="checkbox" value="0"><span>Sun</span></label></div>',
       '<label>Repeat until<input id="ab-repeat-until" type="date"></label><small>Each date becomes its own block, so one cancelled day does not disturb the rest of the series.</small>',
       '</div><p class="almanac-series-note" id="ab-series-note" hidden>This is one occurrence in a recurring series. Editing here changes this occurrence only.</p>',
       '<p class="form-message" id="ab-msg"></p>',
-      '<div class="dialog-actions"><button type="button" class="quiet-button" id="ab-duplicate" hidden>Duplicate</button><button type="button" class="quiet-button" data-close-ab>Cancel</button><button type="submit" class="crimson-button">Save</button></div>',
+      '<div class="dialog-actions"><button type="button" class="quiet-button" id="ab-edit-series" hidden>Edit series</button><button type="button" class="quiet-button" id="ab-duplicate" hidden>Duplicate</button><button type="button" class="quiet-button" data-close-ab>Cancel</button><button type="submit" class="crimson-button">Save</button></div>',
       '</form></dialog>'
     ].join('');
     const inboxDialog='<dialog class="keep-dialog" id="almanac-inbox-dialog"><form method="dialog" class="keep-dialog-inner" id="almanac-inbox-form"><p class="owner" id="ai-label">Notebook</p><h2 id="ai-heading">Keep a thought</h2><input type="hidden" id="ai-id"><input type="hidden" id="ai-bucket"><label>Title<input id="ai-title" required maxlength="200"></label><label>Owner<select id="ai-owner"><option value="lou">Lou</option><option value="dominic">Dominic</option><option value="shared">Shared</option></select></label><label>Notes<textarea id="ai-notes"></textarea></label><p class="form-message" id="ai-msg"></p><div class="dialog-actions"><button type="button" class="quiet-button" data-close-ai>Cancel</button><button type="submit" class="crimson-button">Keep it</button></div></form></dialog>';
@@ -80,12 +80,42 @@
       if(document.getElementById('ab-repeat').value==='weekly')setDefaultRepeatDay(next);
     });
     document.getElementById('ab-repeat').addEventListener('change',syncRepeatUi);
-    document.getElementById('ab-duplicate').addEventListener('click',duplicateDraft);
+    document.getElementById('ab-duplicate').addEventListener('click',duplicateDraft);document.getElementById('ab-edit-series').addEventListener('click',editWholeSeries);
   }
   function dt(d){return ymd(d)+'T'+pad(d.getHours())+':'+pad(d.getMinutes())}
   function syncRepeatUi(){const repeat=document.getElementById('ab-repeat'),options=document.getElementById('ab-repeat-options');options.hidden=repeat.value!=='weekly';if(repeat.value==='weekly'){const start=new Date(document.getElementById('ab-start').value);if(!Number.isNaN(start.getTime()))setDefaultRepeatDay(start)}}
   function setDefaultRepeatDay(start){const boxes=[...document.querySelectorAll('#ab-repeat-options input[type="checkbox"]')];if(!boxes.some(x=>x.checked)){const box=boxes.find(x=>Number(x.value)===start.getDay());if(box)box.checked=true}}
-  function duplicateDraft(){const id=document.getElementById('ab-id');if(!id.value)return;id.value='';document.getElementById('ab-heading').textContent='Duplicate this block';document.getElementById('ab-repeat').disabled=false;document.getElementById('ab-repeat').value='none';document.getElementById('ab-repeat-options').hidden=true;document.getElementById('ab-series-note').hidden=true;document.getElementById('ab-duplicate').hidden=true;document.getElementById('ab-msg').textContent='Copy ready. Change the date or anything else, then save.'}
+  function duplicateDraft(){const id=document.getElementById('ab-id');if(!id.value)return;id.value='';editingSeriesId=null;seriesRowsCache=[];document.getElementById('ab-heading').textContent='Duplicate this block';document.getElementById('ab-repeat').disabled=false;document.getElementById('ab-repeat').value='none';document.getElementById('ab-repeat-options').hidden=true;document.getElementById('ab-series-note').hidden=true;document.getElementById('ab-edit-series').hidden=true;document.getElementById('ab-duplicate').hidden=true;document.getElementById('ab-msg').textContent='Copy ready. Change the date or anything else, then save.'}
+  async function editWholeSeries(){
+    const id=document.getElementById('ab-id').value;
+    const current=blocks.find(x=>x.id===id);
+    if(!current?.recurrence_series_id)return;
+    const s=read();
+    const rows=await rest('almanac_blocks',{q:{select:'*',user_id:'eq.'+s.user.id,recurrence_series_id:'eq.'+current.recurrence_series_id,order:'starts_at.asc'}});
+    if(!rows?.length)return;
+    seriesRowsCache=rows;
+    editingSeriesId=current.recurrence_series_id;
+    const first=rows[0],rule=first.recurrence_rule||current.recurrence_rule||{};
+    const start=new Date(first.starts_at),end=new Date(first.ends_at);
+    document.getElementById('ab-heading').textContent='Edit recurring series';
+    document.getElementById('ab-id').value=first.id;
+    document.getElementById('ab-title').value=first.title||'';
+    document.getElementById('ab-owner').value=first.owner||'shared';
+    document.getElementById('ab-cat').value=first.category||'other';
+    document.getElementById('ab-start').value=dt(start);
+    document.getElementById('ab-end').value=dt(end);
+    document.getElementById('ab-att').value=first.attention_mode||'none';
+    document.getElementById('ab-notes').value=first.notes||'';
+    document.getElementById('ab-status').value=first.status||'planned';
+    const repeat=document.getElementById('ab-repeat');repeat.disabled=false;repeat.value='weekly';
+    document.getElementById('ab-repeat-options').hidden=false;
+    document.querySelectorAll('#ab-repeat-options input[type="checkbox"]').forEach(box=>box.checked=(rule.weekdays||[]).includes(Number(box.value)));
+    document.getElementById('ab-repeat-until').value=rule.until||ymd(new Date(rows[rows.length-1].starts_at));
+    document.getElementById('ab-series-note').hidden=false;
+    document.getElementById('ab-series-note').textContent='Editing the whole series. Saving will rebuild all occurrences from the original start date.';
+    document.getElementById('ab-edit-series').hidden=true;
+    blockStartMemory=new Date(start);
+  }
   function openBlock(b=null,seed={}){
     ensureDialogs();
     let s=b?new Date(b.starts_at):new Date(anchor);if(!b)s.setHours(9,0,0,0);
@@ -107,8 +137,11 @@
     document.getElementById('ab-repeat-until').value='';
     document.getElementById('ab-repeat-options').hidden=true;
     document.getElementById('ab-series-note').hidden=!b?.recurrence_series_id;
+    document.getElementById('ab-series-note').textContent='This is one occurrence in a recurring series. Editing here changes this occurrence only.';
+    document.getElementById('ab-edit-series').hidden=!b?.recurrence_series_id;
     document.getElementById('ab-duplicate').hidden=!b;
     document.getElementById('ab-msg').textContent='';
+    editingSeriesId=null;seriesRowsCache=[];
     blockStartMemory=new Date(s);
     document.getElementById('almanac-block-dialog').showModal();
   }
