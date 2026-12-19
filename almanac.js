@@ -42,11 +42,131 @@
   function filterFullInbox(query,owner){const q=String(query||'').toLowerCase();const rows=inbox.filter(r=>r.bucket===inboxView&&['active','planned'].includes(r.status)&&(owner==='all'||r.owner===owner)&&(!q||[r.title,r.notes,r.owner,r.status].some(v=>String(v||'').toLowerCase().includes(q))));const list=stage.querySelector('[data-full-inbox-list]');if(list)list.innerHTML=fullInboxRows(rows,inboxView);bind()}
 
   function render(){if(inboxView){stage.innerHTML=fullInbox(inboxView);bind();return}stage.innerHTML='<div class="almanac-toolbar"><div><p class="owner">The Almanac</p><h2>'+esc(label())+'</h2><p>A shared map of time, not a productivity court.</p></div><div class="almanac-toolbar-actions"><div class="almanac-view-switch">'+['day','week','month'].map(v=>'<button data-view="'+v+'" class="'+(view===v?'is-active':'')+'">'+v[0].toUpperCase()+v.slice(1)+'</button>').join('')+'</div><div class="almanac-nav"><button data-nav="-1">‹</button><button data-today>Today</button><button data-nav="1">›</button></div><label class="almanac-jump">Jump <input type="date" data-jump value="'+ymd(anchor)+'"></label><button class="crimson-button" data-add-block>Add time</button></div></div><div class="almanac-legend"><span>Lou</span><span>Dominic</span><span>Shared</span><span>◆ protected · ↔ interruptible · ◇ light</span><span>Google Calendar: later, read-first overlay.</span></div><div class="almanac-layout '+(view==='week'?'week-stacked':'')+'"><section class="almanac-main">'+(view==='month'?monthGrid():timeGrid())+'</section><aside class="almanac-side"><section class="almanac-card compact"><p class="owner">Home education</p><h3>'+new Set(attendance.map(x=>x.attendance_date)).size+' archived attendance marks in view</h3><p>Done home-ed blocks maintain attendance automatically.</p></section>'+inboxCard('return','Returns','Things that must come back into planning.')+inboxCard('notebook','Notebook','Loose capture. It can stay loose.')+'</aside></div>';bind()}
-  function ensureDialogs(){if(document.getElementById('almanac-block-dialog'))return;document.body.insertAdjacentHTML('beforeend','<dialog class="keep-dialog" id="almanac-block-dialog"><form method="dialog" class="keep-dialog-inner" id="almanac-block-form"><p class="owner">Time block</p><h2>Put something in the day</h2><input type="hidden" id="ab-id"><input type="hidden" id="ab-inbox"><label>Title<input id="ab-title" required maxlength="160"></label><div class="almanac-form-row"><label>Owner<select id="ab-owner"><option value="lou">Lou</option><option value="dominic">Dominic</option><option value="shared">Shared</option></select></label><label>Category<select id="ab-cat"><option value="home_ed">Home ed</option><option value="study">Study</option><option value="creative">Creative</option><option value="relationship">Us</option><option value="social">Social</option><option value="household">Household</option><option value="admin">Admin</option><option value="health">Health</option><option value="rest">Rest</option><option value="appointment">Appointment</option><option value="other">Other</option></select></label></div><div class="almanac-form-row"><label>Starts<input id="ab-start" type="datetime-local" required></label><label>Ends<input id="ab-end" type="datetime-local" required></label></div><label>Attention<select id="ab-att"><option value="none">No marker</option><option value="light">◇ Light</option><option value="interruptible">↔ Interruptible</option><option value="protected">◆ Protected</option></select></label><label>Notes<textarea id="ab-notes"></textarea></label><label>Status<select id="ab-status"><option value="planned">Planned</option><option value="done">Done</option><option value="cancelled">Cancelled</option><option value="missed">Unaccounted for</option></select></label><p class="form-message" id="ab-msg"></p><div class="dialog-actions"><button type="button" class="quiet-button" data-close-ab>Cancel</button><button type="submit" class="crimson-button">Save</button></div></form></dialog><dialog class="keep-dialog" id="almanac-inbox-dialog"><form method="dialog" class="keep-dialog-inner" id="almanac-inbox-form"><p class="owner" id="ai-label">Notebook</p><h2 id="ai-heading">Keep a thought</h2><input type="hidden" id="ai-id"><input type="hidden" id="ai-bucket"><label>Title<input id="ai-title" required maxlength="200"></label><label>Owner<select id="ai-owner"><option value="lou">Lou</option><option value="dominic">Dominic</option><option value="shared">Shared</option></select></label><label>Notes<textarea id="ai-notes"></textarea></label><p class="form-message" id="ai-msg"></p><div class="dialog-actions"><button type="button" class="quiet-button" data-close-ai>Cancel</button><button type="submit" class="crimson-button">Keep it</button></div></form></dialog>');document.querySelector('[data-close-ab]').onclick=()=>document.getElementById('almanac-block-dialog').close();document.querySelector('[data-close-ai]').onclick=()=>document.getElementById('almanac-inbox-dialog').close();document.getElementById('almanac-block-form').addEventListener('submit',saveBlock);document.getElementById('almanac-inbox-form').addEventListener('submit',saveInbox);document.getElementById('ab-start').addEventListener('change',()=>{const startInput=document.getElementById('ab-start'),endInput=document.getElementById('ab-end'),next=new Date(startInput.value),currentEnd=new Date(endInput.value);if(Number.isNaN(next.getTime()))return;let duration=3600000;if(blockStartMemory instanceof Date&&!Number.isNaN(blockStartMemory.getTime())&&!Number.isNaN(currentEnd.getTime()))duration=Math.max(15*60000,currentEnd.getTime()-blockStartMemory.getTime());endInput.value=dt(new Date(next.getTime()+duration));blockStartMemory=new Date(next)})}
+  function ensureDialogs(){
+    if(document.getElementById('almanac-block-dialog'))return;
+    const blockDialog=[
+      '<dialog class="keep-dialog" id="almanac-block-dialog"><form method="dialog" class="keep-dialog-inner" id="almanac-block-form">',
+      '<p class="owner">Time block</p><h2 id="ab-heading">Put something in the day</h2>',
+      '<input type="hidden" id="ab-id"><input type="hidden" id="ab-inbox">',
+      '<label>Title<input id="ab-title" required maxlength="160"></label>',
+      '<div class="almanac-form-row"><label>Owner<select id="ab-owner"><option value="lou">Lou</option><option value="dominic">Dominic</option><option value="shared">Shared</option></select></label>',
+      '<label>Category<select id="ab-cat"><option value="home_ed">Home ed</option><option value="study">Study</option><option value="creative">Creative</option><option value="relationship">Us</option><option value="social">Social</option><option value="household">Household</option><option value="admin">Admin</option><option value="health">Health</option><option value="rest">Rest</option><option value="appointment">Appointment</option><option value="other">Other</option></select></label></div>',
+      '<div class="almanac-form-row"><label>Starts<input id="ab-start" type="datetime-local" required></label><label>Ends<input id="ab-end" type="datetime-local" required></label></div>',
+      '<label>Attention<select id="ab-att"><option value="none">No marker</option><option value="light">◇ Light</option><option value="interruptible">↔ Interruptible</option><option value="protected">◆ Protected</option></select></label>',
+      '<label>Notes<textarea id="ab-notes"></textarea></label>',
+      '<label>Status<select id="ab-status"><option value="planned">Planned</option><option value="done">Done</option><option value="cancelled">Cancelled</option><option value="missed">Unaccounted for</option></select></label>',
+      '<label>Repeat<select id="ab-repeat"><option value="none">Does not repeat</option><option value="weekly">Weekly</option></select></label>',
+      '<div class="almanac-repeat-options" id="ab-repeat-options" hidden>',
+      '<div class="almanac-repeat-days"><label><input type="checkbox" value="1">Mon</label><label><input type="checkbox" value="2">Tue</label><label><input type="checkbox" value="3">Wed</label><label><input type="checkbox" value="4">Thu</label><label><input type="checkbox" value="5">Fri</label><label><input type="checkbox" value="6">Sat</label><label><input type="checkbox" value="0">Sun</label></div>',
+      '<label>Repeat until<input id="ab-repeat-until" type="date"></label><small>Each date becomes its own block, so one cancelled day does not disturb the rest of the series.</small>',
+      '</div><p class="almanac-series-note" id="ab-series-note" hidden>This is one occurrence in a recurring series. Editing here changes this occurrence only.</p>',
+      '<p class="form-message" id="ab-msg"></p>',
+      '<div class="dialog-actions"><button type="button" class="quiet-button" id="ab-duplicate" hidden>Duplicate</button><button type="button" class="quiet-button" data-close-ab>Cancel</button><button type="submit" class="crimson-button">Save</button></div>',
+      '</form></dialog>'
+    ].join('');
+    const inboxDialog='<dialog class="keep-dialog" id="almanac-inbox-dialog"><form method="dialog" class="keep-dialog-inner" id="almanac-inbox-form"><p class="owner" id="ai-label">Notebook</p><h2 id="ai-heading">Keep a thought</h2><input type="hidden" id="ai-id"><input type="hidden" id="ai-bucket"><label>Title<input id="ai-title" required maxlength="200"></label><label>Owner<select id="ai-owner"><option value="lou">Lou</option><option value="dominic">Dominic</option><option value="shared">Shared</option></select></label><label>Notes<textarea id="ai-notes"></textarea></label><p class="form-message" id="ai-msg"></p><div class="dialog-actions"><button type="button" class="quiet-button" data-close-ai>Cancel</button><button type="submit" class="crimson-button">Keep it</button></div></form></dialog>';
+    document.body.insertAdjacentHTML('beforeend',blockDialog+inboxDialog);
+    document.querySelector('[data-close-ab]').onclick=()=>document.getElementById('almanac-block-dialog').close();
+    document.querySelector('[data-close-ai]').onclick=()=>document.getElementById('almanac-inbox-dialog').close();
+    document.getElementById('almanac-block-form').addEventListener('submit',saveBlock);
+    document.getElementById('almanac-inbox-form').addEventListener('submit',saveInbox);
+    document.getElementById('ab-start').addEventListener('change',()=>{
+      const startInput=document.getElementById('ab-start'),endInput=document.getElementById('ab-end'),next=new Date(startInput.value),currentEnd=new Date(endInput.value);
+      if(Number.isNaN(next.getTime()))return;
+      let duration=3600000;
+      if(blockStartMemory instanceof Date&&!Number.isNaN(blockStartMemory.getTime())&&!Number.isNaN(currentEnd.getTime()))duration=Math.max(15*60000,currentEnd.getTime()-blockStartMemory.getTime());
+      endInput.value=dt(new Date(next.getTime()+duration));
+      blockStartMemory=new Date(next);
+      if(document.getElementById('ab-repeat').value==='weekly')setDefaultRepeatDay(next);
+    });
+    document.getElementById('ab-repeat').addEventListener('change',syncRepeatUi);
+    document.getElementById('ab-duplicate').addEventListener('click',duplicateDraft);
+  }
   function dt(d){return ymd(d)+'T'+pad(d.getHours())+':'+pad(d.getMinutes())}
-  function openBlock(b=null,seed={}){ensureDialogs();let s=b?new Date(b.starts_at):new Date(anchor);if(!b)s.setHours(9,0,0,0);let e=b?new Date(b.ends_at):new Date(s.getTime()+3600000);document.getElementById('ab-id').value=b?.id||'';document.getElementById('ab-inbox').value=seed.id||'';document.getElementById('ab-title').value=b?.title||seed.title||'';document.getElementById('ab-owner').value=b?.owner||seed.owner||'shared';document.getElementById('ab-cat').value=b?.category||'other';document.getElementById('ab-start').value=dt(s);document.getElementById('ab-end').value=dt(e);document.getElementById('ab-att').value=b?.attention_mode||'none';document.getElementById('ab-notes').value=b?.notes||seed.notes||'';document.getElementById('ab-status').value=b?.status||'planned';document.getElementById('ab-msg').textContent='';blockStartMemory=new Date(s);document.getElementById('almanac-block-dialog').showModal()}
+  function syncRepeatUi(){const repeat=document.getElementById('ab-repeat'),options=document.getElementById('ab-repeat-options');options.hidden=repeat.value!=='weekly';if(repeat.value==='weekly'){const start=new Date(document.getElementById('ab-start').value);if(!Number.isNaN(start.getTime()))setDefaultRepeatDay(start)}}
+  function setDefaultRepeatDay(start){const boxes=[...document.querySelectorAll('#ab-repeat-options input[type="checkbox"]')];if(!boxes.some(x=>x.checked)){const box=boxes.find(x=>Number(x.value)===start.getDay());if(box)box.checked=true}}
+  function duplicateDraft(){const id=document.getElementById('ab-id');if(!id.value)return;id.value='';document.getElementById('ab-heading').textContent='Duplicate this block';document.getElementById('ab-repeat').disabled=false;document.getElementById('ab-repeat').value='none';document.getElementById('ab-repeat-options').hidden=true;document.getElementById('ab-series-note').hidden=true;document.getElementById('ab-duplicate').hidden=true;document.getElementById('ab-msg').textContent='Copy ready. Change the date or anything else, then save.'}
+  function openBlock(b=null,seed={}){
+    ensureDialogs();
+    let s=b?new Date(b.starts_at):new Date(anchor);if(!b)s.setHours(9,0,0,0);
+    const e=b?new Date(b.ends_at):new Date(s.getTime()+3600000);
+    document.getElementById('ab-heading').textContent=b?(b.recurrence_series_id?'Edit this occurrence':'Edit this block'):'Put something in the day';
+    document.getElementById('ab-id').value=b?.id||'';
+    document.getElementById('ab-inbox').value=seed.id||'';
+    document.getElementById('ab-title').value=b?.title||seed.title||'';
+    document.getElementById('ab-owner').value=b?.owner||seed.owner||'shared';
+    document.getElementById('ab-cat').value=b?.category||'other';
+    document.getElementById('ab-start').value=dt(s);
+    document.getElementById('ab-end').value=dt(e);
+    document.getElementById('ab-att').value=b?.attention_mode||'none';
+    document.getElementById('ab-notes').value=b?.notes||seed.notes||'';
+    document.getElementById('ab-status').value=b?.status||'planned';
+    const repeat=document.getElementById('ab-repeat');
+    repeat.value='none';repeat.disabled=Boolean(b?.recurrence_series_id);
+    document.querySelectorAll('#ab-repeat-options input[type="checkbox"]').forEach(x=>x.checked=false);
+    document.getElementById('ab-repeat-until').value='';
+    document.getElementById('ab-repeat-options').hidden=true;
+    document.getElementById('ab-series-note').hidden=!b?.recurrence_series_id;
+    document.getElementById('ab-duplicate').hidden=!b;
+    document.getElementById('ab-msg').textContent='';
+    blockStartMemory=new Date(s);
+    document.getElementById('almanac-block-dialog').showModal();
+  }
   async function reconcile(date){const s=read(),a=new Date(date+'T00:00:00'),b=add(a,1);const [done,marks]=await Promise.all([rest('almanac_blocks',{q:{select:'id',user_id:'eq.'+s.user.id,category:'eq.home_ed',status:'eq.done',and:'(starts_at.gte.'+a.toISOString()+',starts_at.lt.'+b.toISOString()+')'}}),rest('home_ed_attendance',{q:{select:'id',user_id:'eq.'+s.user.id,attendance_date:'eq.'+date,category:'eq.home_ed'}})]);if(done.length&&!marks.length)await rest('home_ed_attendance',{method:'POST',prefer:'return=minimal',body:{user_id:s.user.id,attendance_date:date,category:'home_ed',colour_key:'attendance'}});if(!done.length&&marks.length)for(const m of marks)await rest('home_ed_attendance',{method:'DELETE',q:{id:'eq.'+m.id,user_id:'eq.'+s.user.id},prefer:'return=minimal'})}
-  async function saveBlock(ev){ev.preventDefault();const s=read(),id=document.getElementById('ab-id').value,iid=document.getElementById('ab-inbox').value,start=new Date(document.getElementById('ab-start').value),end=new Date(document.getElementById('ab-end').value);if(!(end>start)){document.getElementById('ab-msg').textContent='End time needs to be after the start.';return}const old=blocks.find(x=>x.id===id),p={user_id:s.user.id,owner:document.getElementById('ab-owner').value,title:document.getElementById('ab-title').value.trim(),category:document.getElementById('ab-cat').value,starts_at:start.toISOString(),ends_at:end.toISOString(),attention_mode:document.getElementById('ab-att').value,notes:document.getElementById('ab-notes').value.trim()||null,status:document.getElementById('ab-status').value};try{if(id)await rest('almanac_blocks',{method:'PATCH',q:{id:'eq.'+id,user_id:'eq.'+s.user.id},prefer:'return=minimal',body:p});else await rest('almanac_blocks',{method:'POST',prefer:'return=minimal',body:p});if(iid)await rest('almanac_inbox',{method:'PATCH',q:{id:'eq.'+iid,user_id:'eq.'+s.user.id},prefer:'return=minimal',body:{status:'planned'}});const dates=new Set([ymd(start)]);if(old?.category==='home_ed')dates.add(ymd(old.starts_at));if(p.category==='home_ed')dates.add(ymd(start));for(const d of dates)await reconcile(d);document.getElementById('almanac-block-dialog').close();load()}catch(e){document.getElementById('ab-msg').textContent=e.message||e}}
+  function weeklyRows(base,start,end,seriesId){
+    let weekdays=[...document.querySelectorAll('#ab-repeat-options input[type="checkbox"]:checked')].map(x=>Number(x.value));
+    if(!weekdays.includes(start.getDay()))weekdays.push(start.getDay());
+    const untilValue=document.getElementById('ab-repeat-until').value;
+    if(!untilValue)throw new Error('Choose an end date for the weekly repeat.');
+    const until=new Date(untilValue+'T23:59:59');
+    if(until<start)throw new Error('Repeat-until date needs to be on or after the first block.');
+    const duration=end.getTime()-start.getTime();
+    const rule={frequency:'weekly',weekdays:weekdays.sort((a,b)=>a-b),until:untilValue};
+    const rows=[];
+    for(let d=day0(start);d<=until;d=add(d,1)){
+      if(!weekdays.includes(d.getDay()))continue;
+      const occurrence=new Date(d);occurrence.setHours(start.getHours(),start.getMinutes(),start.getSeconds(),0);
+      if(occurrence<start)continue;
+      rows.push({...base,starts_at:occurrence.toISOString(),ends_at:new Date(occurrence.getTime()+duration).toISOString(),source:'recurrence',recurrence_series_id:seriesId,recurrence_rule:rule});
+      if(rows.length>400)throw new Error('That repeat would create more than 400 blocks. Use a nearer end date.');
+    }
+    return rows;
+  }
+  async function saveBlock(ev){
+    ev.preventDefault();
+    const s=read(),id=document.getElementById('ab-id').value,iid=document.getElementById('ab-inbox').value,start=new Date(document.getElementById('ab-start').value),end=new Date(document.getElementById('ab-end').value);
+    const message=document.getElementById('ab-msg');
+    if(!(end>start)){message.textContent='End time needs to be after the start.';return}
+    const old=blocks.find(x=>x.id===id);
+    const base={user_id:s.user.id,owner:document.getElementById('ab-owner').value,title:document.getElementById('ab-title').value.trim(),category:document.getElementById('ab-cat').value,starts_at:start.toISOString(),ends_at:end.toISOString(),attention_mode:document.getElementById('ab-att').value,notes:document.getElementById('ab-notes').value.trim()||null,status:document.getElementById('ab-status').value};
+    try{
+      const repeat=document.getElementById('ab-repeat').value;
+      const makeSeries=repeat==='weekly'&&!old?.recurrence_series_id;
+      if(makeSeries){
+        const seriesId=crypto.randomUUID();
+        const rows=weeklyRows(base,start,end,seriesId);
+        if(id){
+          const first=rows.find(r=>r.starts_at===start.toISOString())||{...base,source:'recurrence',recurrence_series_id:seriesId,recurrence_rule:rows[0]?.recurrence_rule};
+          await rest('almanac_blocks',{method:'PATCH',q:{id:'eq.'+id,user_id:'eq.'+s.user.id},prefer:'return=minimal',body:first});
+          const copies=rows.filter(r=>r.starts_at!==start.toISOString());
+          if(copies.length)await rest('almanac_blocks',{method:'POST',prefer:'return=minimal',body:copies});
+        }else{
+          await rest('almanac_blocks',{method:'POST',prefer:'return=minimal',body:rows});
+        }
+      }else if(id){
+        await rest('almanac_blocks',{method:'PATCH',q:{id:'eq.'+id,user_id:'eq.'+s.user.id},prefer:'return=minimal',body:base});
+      }else{
+        await rest('almanac_blocks',{method:'POST',prefer:'return=minimal',body:base});
+      }
+      if(iid)await rest('almanac_inbox',{method:'PATCH',q:{id:'eq.'+iid,user_id:'eq.'+s.user.id},prefer:'return=minimal',body:{status:'planned'}});
+      const dates=new Set([ymd(start)]);
+      if(old?.category==='home_ed')dates.add(ymd(old.starts_at));
+      if(base.category==='home_ed'&&base.status==='done')dates.add(ymd(start));
+      for(const date of dates)await reconcile(date);
+      document.getElementById('almanac-block-dialog').close();
+      await load();
+    }catch(error){message.textContent=error.message||error}
+  }
   function openInbox(bucket,row=null){ensureDialogs();document.getElementById('ai-id').value=row?.id||'';document.getElementById('ai-bucket').value=bucket;document.getElementById('ai-label').textContent=bucket==='return'?'Returns':'Notebook';document.getElementById('ai-heading').textContent=row?'Edit this item':'Keep a thought';document.getElementById('ai-title').value=row?.title||'';document.getElementById('ai-notes').value=row?.notes||'';document.getElementById('ai-owner').value=row?.owner||'shared';document.getElementById('ai-msg').textContent='';document.getElementById('almanac-inbox-dialog').showModal()}
   async function saveInbox(ev){ev.preventDefault();const s=read(),id=document.getElementById('ai-id').value,p={user_id:s.user.id,bucket:document.getElementById('ai-bucket').value,owner:document.getElementById('ai-owner').value,title:document.getElementById('ai-title').value.trim(),notes:document.getElementById('ai-notes').value.trim()||null,status:'active'};try{if(id)await rest('almanac_inbox',{method:'PATCH',q:{id:'eq.'+id,user_id:'eq.'+s.user.id},prefer:'return=minimal',body:p});else await rest('almanac_inbox',{method:'POST',prefer:'return=minimal',body:p});document.getElementById('almanac-inbox-dialog').close();load()}catch(e){document.getElementById('ai-msg').textContent=e.message||e}}
   async function patchInbox(id,p){const s=read();await rest('almanac_inbox',{method:'PATCH',q:{id:'eq.'+id,user_id:'eq.'+s.user.id},prefer:'return=minimal',body:p});load()}
