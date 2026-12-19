@@ -626,3 +626,53 @@ footer { display: flex; align-items: center; justify-content: center; gap: 16px;
     min-width:787px
   }
 }
+
+
+/* Almanac density, multi-day spans and recurrence */
+.almanac-block.is-multiday{box-shadow:inset 0 0 0 1px rgba(255,255,255,.12),0 4px 12px rgba(0,0,0,.18)}
+.almanac-month-items{
+  display:grid;
+  gap:3px;
+  margin-top:6px;
+  max-height:72px;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin
+}
+.almanac-month-day .almanac-month-items small{margin:0}
+.almanac-month-day small.is-span{
+  border-left-width:3px;
+  font-weight:600;
+  background:rgba(255,255,255,.025);
+  border-radius:3px;
+  padding-top:1px;
+  padding-bottom:1px
+}
+.almanac-month-day small.span-middle{opacity:.8}
+.almanac-repeat-options{
+  display:grid;
+  gap:10px;
+  padding:10px 12px;
+  border:1px solid rgba(255,255,255,.09);
+  border-radius:12px;
+  background:rgba(255,255,255,.025)
+}
+.almanac-repeat-options[hidden]{display:none}
+.almanac-repeat-days{display:flex;gap:6px;flex-wrap:wrap}
+.almanac-repeat-days label{
+  display:flex;
+  gap:4px;
+  align-items:center;
+  padding:5px 7px;
+  border:1px solid rgba(255,255,255,.1);
+  border-radius:8px;
+  font-size:.78rem
+}
+.almanac-repeat-days input{width:auto}
+.almanac-repeat-options small,.almanac-series-note{color:var(--muted,#aab3bc);font-size:.78rem}
+.almanac-series-note{
+  padding:8px 10px;
+  border-radius:10px;
+  background:rgba(142,30,49,.12);
+  border:1px solid rgba(142,30,49,.2)
+}
